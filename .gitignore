@@ -16,3 +16,4 @@ frontend/.next/
 
 __pycache__/
 *.pyc
+.vscode/
