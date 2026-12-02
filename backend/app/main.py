@@ -200,13 +200,22 @@ def criar_evolucao(
         db.add(nova_evolucao)
         db.commit()
         db.refresh(nova_evolucao)
-    except IntegrityError:
+    except IntegrityError as exc:
         # Desfaz a transação quebrada para não travar a sessão do SQLAlchemy
         db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Conflito ao salvar evolução: agendamento já vinculado ou referência inválida.",
-        )
+
+        # Pega o código padrão do erro no PostgreSQL (sqlstate no psycopg v3; pgcode no psycopg2)
+        codigo_pg = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+
+        # 23505 é o código oficial do PostgreSQL para UniqueViolation (ex: agendamento_id duplicado)
+        if codigo_pg == "23505":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Já existe uma evolução clínica vinculada a este agendamento.",
+            )
+
+        # Qualquer outro IntegrityError (NOT NULL, CHECK, FK) é relançado para mostrar a causa real
+        raise
 
     # 3. Prepara os dados para a IA
     objetivos_claros = security.decrypt_text(db_paciente.objetivos_terapeuticos)
