@@ -68,3 +68,18 @@ def client(db_session, usuario_teste):
 
     # Limpa as substituições no fim de cada teste para não vazar estado
     app.dependency_overrides.clear()
+
+@pytest.fixture()
+def client_sem_auth(db_session):
+    # Sobrescreve APENAS o banco para manter o rollback automático.
+    # Não sobrescrevemos get_current_user para testar a segurança JWT real.
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+    # Limpa o override no fim do teste para não afetar outros testes
+    app.dependency_overrides.clear()
