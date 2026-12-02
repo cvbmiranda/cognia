@@ -1,6 +1,6 @@
 import enum
 import uuid
-from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Text, CheckConstraint, UniqueConstraint, ForeignKeyConstraint
+from sqlalchemy import Column, String, DateTime, ForeignKey, func, UUID, Boolean, Text, UniqueConstraint, CheckConstraint, ForeignKeyConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -14,6 +14,8 @@ class FormatoDocumento(str, enum.Enum):
 
 class StatusDocumento(str, enum.Enum):
     RASCUNHO = "Rascunho"
+    PROCESSANDO = "Processando"
+    ERRO_IA = "Erro IA"
     FINALIZADO = "Finalizado"
 
 class StatusAgendamento(str, enum.Enum):
@@ -95,7 +97,7 @@ class EvolucaoClinica(Base):
     
     formato_documento = Column(String, nullable=False)
     status_documento = Column(String, nullable=False, default=StatusDocumento.RASCUNHO.value)
-    modelo_ia = Column(String, nullable=False)
+    modelo_ia = Column(String, nullable=True)
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     finalizado_em = Column(DateTime(timezone=True), nullable=True)
@@ -107,7 +109,23 @@ class EvolucaoClinica(Base):
             name='chk_formato_documento'
         ),
         CheckConstraint(
-            f"status_documento IN ('{StatusDocumento.RASCUNHO.value}', '{StatusDocumento.FINALIZADO.value}')", 
+            f"status_documento IN ('{StatusDocumento.RASCUNHO.value}', '{StatusDocumento.PROCESSANDO.value}', '{StatusDocumento.FINALIZADO.value}')", 
             name='chk_status_documento'
         ),
     )
+
+class AuditoriaLog(Base):
+    __tablename__ = "auditoria_logs"
+
+    # Define como UUID nativo
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    # Define como UUID nativo para combinar perfeitamente com a tabela 'usuarios'
+    usuario_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
+    
+    acao = Column(String(100), nullable=False) 
+    tabela_afetada = Column(String(50), nullable=True) 
+    registro_id = Column(String, nullable=True) 
+    detalhes = Column(String, nullable=True) 
+    criado_em = Column(DateTime(timezone=True), server_default=func.now())
+
+    usuario = relationship("Usuario")
