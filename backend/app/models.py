@@ -109,7 +109,7 @@ class EvolucaoClinica(Base):
             name='chk_formato_documento'
         ),
         CheckConstraint(
-            f"status_documento IN ('{StatusDocumento.RASCUNHO.value}', '{StatusDocumento.PROCESSANDO.value}', '{StatusDocumento.FINALIZADO.value}')", 
+            f"status_documento IN ('{StatusDocumento.RASCUNHO.value}', '{StatusDocumento.PROCESSANDO.value}', '{StatusDocumento.ERRO_IA.value}', '{StatusDocumento.FINALIZADO.value}')", 
             name='chk_status_documento'
         ),
     )
