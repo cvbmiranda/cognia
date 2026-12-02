@@ -154,3 +154,41 @@ def test_criar_evolucao_agendamento_duplicado_retorna_409(
     resp_2 = client.post("/evolucoes/", json=payload)
     assert resp_2.status_code == 409
     assert "agendamento" in resp_2.json()["detail"].lower()
+
+def test_finalizar_evolucao_ja_finalizada_retorna_erro(
+    client, usuario_teste, monkeypatch
+):
+    paciente_id = _criar_paciente_auxiliar(client, usuario_teste)
+
+    # Evita chamar o Ollama real durante o teste
+    monkeypatch.setattr(
+        "app.main.processar_evolucao_clinica",
+        lambda *args, **kwargs: "Rascunho inicial da IA.",
+    )
+
+    # 1. Cria a evolução normalmente
+    resp_criar = client.post(
+        "/evolucoes/",
+        json={
+            "paciente_id": paciente_id,
+            "anotacoes_brutas": "Sessão de acompanhamento semanal.",
+            "formato_documento": "LIVRE",
+        },
+    )
+    assert resp_criar.status_code == 200
+    evolucao_id = resp_criar.json()["id"]
+
+    # 2. Primeira finalização deve funcionar (200 OK)
+    resp_primeira = client.patch(
+        f"/evolucoes/{evolucao_id}/finalizar",
+        json={"texto_final": "Evolução original assinada."},
+    )
+    assert resp_primeira.status_code == 200
+
+    # 3. Segunda tentativa na mesma evolução precisa ser barrada
+    resp_segunda = client.patch(
+        f"/evolucoes/{evolucao_id}/finalizar",
+        json={"texto_final": "Tentativa de sobrescrever documento já assinado."},
+    )
+    # Aceita 400 (Bad Request) ou 409 (Conflict), dependendo do padrão da rota
+    assert resp_segunda.status_code in (400, 409)
