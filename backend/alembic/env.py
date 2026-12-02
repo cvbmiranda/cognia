@@ -1,11 +1,14 @@
 import sys
 import os
 from logging.config import fileConfig
-
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
-
 from alembic import context
+from dotenv import load_dotenv
+
+load_dotenv()
+db_url = os.getenv("DATABASE_URL")
+context.config.set_main_option("sqlalchemy.url", db_url)
 
 # 1. Adiciona a raiz do projeto no PATH para o Python achar a pasta "app"
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
