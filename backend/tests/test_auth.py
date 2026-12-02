@@ -112,3 +112,93 @@ def test_login_senha_incorreta_retorna_401(client_sem_auth, db_session):
     )
 
     assert resp_login.status_code == 401
+
+
+def _criar_usuario_e_logar(client_sem_auth, db_session, prefixo):
+    # Helper para criar um psicólogo temporário e devolver (usuario, headers_jwt)
+    email = f"{prefixo}_{uuid.uuid4().hex[:8]}@cognia.com"
+    senha = "SenhaForte123!"
+
+    usuario = Usuario(
+        id=uuid.uuid4(),
+        nome=f"Dr. {prefixo}",
+        email=email,
+        senha_hash=security.get_password_hash(senha),
+        ativo=True,
+    )
+    db_session.add(usuario)
+    db_session.flush()
+
+    # Faz login real para obter o token JWT desse profissional específico
+    resp_login = client_sem_auth.post(
+        "/login",
+        data={"username": email, "password": senha},
+    )
+    assert resp_login.status_code == 200
+    token = resp_login.json()["access_token"]
+
+    return usuario, {"Authorization": f"Bearer {token}"}
+
+
+def test_isolamento_usuario_nao_acessa_dados_de_outro(
+    client_sem_auth, db_session, monkeypatch
+):
+    # Evita chamar o Ollama real durante o teste
+    monkeypatch.setattr(
+        "app.main.processar_evolucao_clinica",
+        lambda *args, **kwargs: "Rascunho mockado.",
+    )
+
+    # 1. Cria dois profissionais diferentes, cada um com seu próprio token JWT
+    usuario_a, headers_a = _criar_usuario_e_logar(client_sem_auth, db_session, "psico_a")
+    _, headers_b = _criar_usuario_e_logar(client_sem_auth, db_session, "psico_b")
+
+    # 2. Psicólogo A cria um paciente e uma evolução clínica
+    resp_paciente = client_sem_auth.post(
+        "/pacientes/",
+        json={
+            "usuario_id": str(usuario_a.id),
+            "nome_completo": "Paciente Exclusivo do A",
+            "telefone": "61999999999",
+            "queixa_principal": "Queixa sigilosa",
+            "objetivos_terapeuticos": "Objetivo sigiloso",
+        },
+        headers=headers_a,
+    )
+    assert resp_paciente.status_code == 200
+    paciente_id = resp_paciente.json()["id"]
+
+    resp_evolucao = client_sem_auth.post(
+        "/evolucoes/",
+        json={
+            "paciente_id": paciente_id,
+            "anotacoes_brutas": "Anotação privada da sessão.",
+            "formato_documento": "LIVRE",
+        },
+        headers=headers_a,
+    )
+    assert resp_evolucao.status_code == 200
+    evolucao_id = resp_evolucao.json()["id"]
+
+    # 3. Psicólogo B tenta criar uma evolução para o paciente do Psicólogo A
+    resp_invasao_criar = client_sem_auth.post(
+        "/evolucoes/",
+        json={
+            "paciente_id": paciente_id,
+            "anotacoes_brutas": "Tentativa de invasão.",
+            "formato_documento": "LIVRE",
+        },
+        headers=headers_b,
+    )
+    # Aceita 403 (Proibido) ou 404 (Não encontrado para este usuário)
+    assert resp_invasao_criar.status_code in (403, 404)
+
+    # 4. Psicólogo B tenta finalizar a evolução do Psicólogo A
+    resp_invasao_finalizar = client_sem_auth.patch(
+        f"/evolucoes/{evolucao_id}/finalizar",
+        json={"texto_final": "Texto adulterado por outro profissional."},
+        headers=headers_b,
+    )
+    assert resp_invasao_finalizar.status_code in (403, 404)
+
+
