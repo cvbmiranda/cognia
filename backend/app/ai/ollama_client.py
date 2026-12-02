@@ -18,7 +18,7 @@ def gerar_texto_ia(prompt: str, modelo: str = "qwen2.5:3b") -> str:
     }
     
     try:
-        resposta = requests.post(OLLAMA_URL, json=payload, timeout=60)
+        resposta = requests.post(OLLAMA_URL, json=payload, timeout=300)
         resposta.raise_for_status() # Dispara erro se não for 200 OK
         return resposta.json().get("response", "").strip()
     except requests.exceptions.ConnectionError:
