@@ -1,4 +1,5 @@
 import uuid
+
 from app import security
 from app.models import Paciente, Usuario
 
@@ -83,9 +84,7 @@ def test_login_sucesso_e_acesso_com_token_real(client_sem_auth, db_session):
     # Validação extra de segurança: busca direto no banco para confirmar que
     # os campos sensíveis NÃO foram salvos em texto aberto
     paciente_db = (
-        db_session.query(Paciente)
-        .filter(Paciente.id == uuid.UUID(paciente_id))
-        .first()
+        db_session.query(Paciente).filter(Paciente.id == uuid.UUID(paciente_id)).first()
     )
     assert paciente_db is not None
     assert paciente_db.queixa_principal != "Dificuldade para dormir"
@@ -150,7 +149,9 @@ def test_isolamento_usuario_nao_acessa_dados_de_outro(
     )
 
     # 1. Cria dois profissionais diferentes, cada um com seu próprio token JWT
-    usuario_a, headers_a = _criar_usuario_e_logar(client_sem_auth, db_session, "psico_a")
+    usuario_a, headers_a = _criar_usuario_e_logar(
+        client_sem_auth, db_session, "psico_a"
+    )
     _, headers_b = _criar_usuario_e_logar(client_sem_auth, db_session, "psico_b")
 
     # 2. Psicólogo A cria um paciente e uma evolução clínica
@@ -200,5 +201,3 @@ def test_isolamento_usuario_nao_acessa_dados_de_outro(
         headers=headers_b,
     )
     assert resp_invasao_finalizar.status_code in (403, 404)
-
-

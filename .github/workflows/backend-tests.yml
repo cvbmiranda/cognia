@@ -58,6 +58,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      # Valida lint e formatação antes de mexer no banco ou rodar os testes
+      - name: Rodar linter e checar formatação (Ruff)
+        run: |
+          ruff check app tests
+          ruff format --check app tests
+
       - name: Aplicar migrações da base de dados (Alembic)
         run: alembic upgrade head
 

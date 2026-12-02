@@ -1,5 +1,5 @@
-from datetime import datetime, timedelta, timezone
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from app.models import Agendamento, AuditoriaLog, EvolucaoClinica, StatusAgendamento
 
@@ -127,7 +127,7 @@ def test_criar_evolucao_agendamento_duplicado_retorna_409(
     )
 
     # Cria um agendamento real dentro da transação temporária para satisfazer a FK
-    inicio = datetime.now(timezone.utc)
+    inicio = datetime.now(UTC)
     agendamento = Agendamento(
         id=uuid.uuid4(),
         paciente_id=uuid.UUID(paciente_id),
@@ -154,6 +154,7 @@ def test_criar_evolucao_agendamento_duplicado_retorna_409(
     resp_2 = client.post("/evolucoes/", json=payload)
     assert resp_2.status_code == 409
     assert "agendamento" in resp_2.json()["detail"].lower()
+
 
 def test_finalizar_evolucao_ja_finalizada_retorna_erro(
     client, usuario_teste, monkeypatch

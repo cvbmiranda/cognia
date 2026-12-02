@@ -1,7 +1,5 @@
-from fastapi.testclient import TestClient
-from app.main import app, get_current_user
-import uuid
 from app.models import AuditoriaLog
+
 
 def test_criar_paciente_e_registrar_auditoria(client, usuario_teste, db_session):
     # Monta o JSON usando o ID do usuário temporário criado pela fixture
@@ -48,4 +46,3 @@ def test_criar_paciente_sem_nome_retorna_422(client, usuario_teste):
 
     # Garante que o Pydantic barra dados incompletos antes de chegar no banco
     assert response.status_code == 422
-

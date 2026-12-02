@@ -1,25 +1,24 @@
-from fastapi import FastAPI, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
+from datetime import UTC, datetime
+
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
-from datetime import datetime, timezone
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-from . import models, schemas, database, security, ai_service
-from .database import engine, SessionLocal
-from app.security import get_password_hash, verify_password, create_access_token
-from app.deps import get_current_user
 from app.ai.service import processar_evolucao_clinica
-from app.security import get_password_hash, verify_password, create_access_token
-from .database import engine, SessionLocal, get_db
-
 from app.audit import registrar_auditoria
+from app.deps import get_current_user
+from app.security import create_access_token, get_password_hash, verify_password
+
+from . import database, models, schemas, security
+from .database import get_db
 
 app = FastAPI(title="CognIA API - Gestão Clínica")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"], 
+    allow_origins=["http://localhost:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -27,13 +26,16 @@ app.add_middleware(
 
 database.test_connection()
 
+
 @app.get("/")
 def read_root():
     return {"mensagem": "API CognIA operacional."}
 
+
 # ==========================================
 # ROTAS DE AUTENTICAÇÃO
 # ==========================================
+
 
 @app.post("/usuarios/", response_model=schemas.UsuarioResponse, status_code=201)
 def criar_usuario(usuario: schemas.UsuarioCreate, db: Session = Depends(get_db)):
@@ -44,61 +46,70 @@ def criar_usuario(usuario: schemas.UsuarioCreate, db: Session = Depends(get_db))
     novo_usuario = models.Usuario(
         nome=usuario.nome,
         email=usuario.email,
-        senha_hash=get_password_hash(usuario.senha) 
+        senha_hash=get_password_hash(usuario.senha),
     )
     db.add(novo_usuario)
     db.commit()
     db.refresh(novo_usuario)
     return novo_usuario
 
+
 @app.post("/login")
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    user = db.query(models.Usuario).filter(models.Usuario.email == form_data.username).first()
-    
+def login(
+    form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
+):
+    user = (
+        db.query(models.Usuario)
+        .filter(models.Usuario.email == form_data.username)
+        .first()
+    )
+
     if not user or not verify_password(form_data.password, user.senha_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="E-mail ou senha incorretos",
             headers={"WWW-Authenticate": "Bearer"},
         )
-        
+
     access_token = create_access_token(data={"sub": str(user.id)})
     return {"access_token": access_token, "token_type": "bearer"}
+
 
 # ==========================================
 # ROTAS CLÍNICAS (PROTEGIDAS)
 # ==========================================
 
+
 @app.post("/pacientes/", response_model=schemas.PacienteResponse)
 def criar_paciente(
-    paciente: schemas.PacienteCreate, 
+    paciente: schemas.PacienteCreate,
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user)
+    current_user: models.Usuario = Depends(get_current_user),
 ):
     queixa_criptografada = security.encrypt_text(paciente.queixa_principal)
     objetivos_criptografados = security.encrypt_text(paciente.objetivos_terapeuticos)
-    
+
     db_paciente = models.Paciente(
         usuario_id=current_user.id,
         nome_completo=paciente.nome_completo,
         telefone=paciente.telefone,
         queixa_principal=queixa_criptografada,
-        objetivos_terapeuticos=objetivos_criptografados
+        objetivos_terapeuticos=objetivos_criptografados,
     )
-    
+
     db.add(db_paciente)
     db.commit()
-    db.refresh(db_paciente) # O banco gera o ID do paciente aqui
-    
+    db.refresh(db_paciente)  # O banco gera o ID do paciente aqui
+
     # Grava o log de auditoria silenciosamente
     registrar_auditoria(
         db=db,
         usuario_id=str(current_user.id),
         acao="CRIAR_PACIENTE",
         tabela_afetada="pacientes",
-        registro_id=str(db_paciente.id)
+        registro_id=str(db_paciente.id),
     )
-    
+
     return {
         "id": db_paciente.id,
         "usuario_id": db_paciente.usuario_id,
@@ -120,28 +131,36 @@ def criar_paciente(
     }
 
 
-@app.post("/agendamentos/", response_model=schemas.AgendamentoResponse, tags=["Agendamentos"])
+@app.post(
+    "/agendamentos/", response_model=schemas.AgendamentoResponse, tags=["Agendamentos"]
+)
 def criar_agendamento(
-    agendamento: schemas.AgendamentoCreate, 
+    agendamento: schemas.AgendamentoCreate,
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user)
+    current_user: models.Usuario = Depends(get_current_user),
 ):
     # Garante que o paciente existe E pertence a quem está logado
-    db_paciente = db.query(models.Paciente).filter(
-        models.Paciente.id == agendamento.paciente_id,
-        models.Paciente.usuario_id == current_user.id
-    ).first()
-    
+    db_paciente = (
+        db.query(models.Paciente)
+        .filter(
+            models.Paciente.id == agendamento.paciente_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
     if not db_paciente:
-        raise HTTPException(status_code=404, detail="Paciente não encontrado ou acesso negado.")
+        raise HTTPException(
+            status_code=404, detail="Paciente não encontrado ou acesso negado."
+        )
 
     # Sobrescreve o usuario_id do JSON com o dono real
     dados_agendamento = agendamento.model_dump()
     dados_agendamento["usuario_id"] = current_user.id
-    
+
     novo_agendamento = models.Agendamento(**dados_agendamento)
     db.add(novo_agendamento)
-    
+
     try:
         db.commit()
         db.refresh(novo_agendamento)
@@ -150,22 +169,29 @@ def criar_agendamento(
         db.rollback()
         if "chk_horario_conflito" in str(e.orig):
             raise HTTPException(status_code=409, detail="Conflito de horário.")
-        raise HTTPException(status_code=400, detail=f"Erro no banco: {str(e.orig)}")
+        raise HTTPException(status_code=400, detail=f"Erro no banco: {e.orig!s}")
+
 
 @app.post("/evolucoes/", response_model=schemas.EvolucaoResponse, tags=["Evoluções"])
 def criar_evolucao(
-    evolucao: schemas.EvolucaoCreate, 
+    evolucao: schemas.EvolucaoCreate,
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user)
+    current_user: models.Usuario = Depends(get_current_user),
 ):
     # 1. Busca o paciente garantindo que pertence ao psicólogo logado
-    db_paciente = db.query(models.Paciente).filter(
-        models.Paciente.id == evolucao.paciente_id,
-        models.Paciente.usuario_id == current_user.id
-    ).first()
-    
+    db_paciente = (
+        db.query(models.Paciente)
+        .filter(
+            models.Paciente.id == evolucao.paciente_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
     if not db_paciente:
-        raise HTTPException(status_code=404, detail="Paciente não encontrado ou acesso negado.")
+        raise HTTPException(
+            status_code=404, detail="Paciente não encontrado ou acesso negado."
+        )
 
     # Verifica se veio um agendamento_id na requisição (já que o campo é opcional)
     if evolucao.agendamento_id is not None:
@@ -185,17 +211,17 @@ def criar_evolucao(
 
     # 2. SALVA AS ANOTAÇÕES PRIMEIRO (Prevenção contra falha da IA)
     anotacoes_cripto = security.encrypt_text(evolucao.anotacoes_brutas)
-    
+
     nova_evolucao = models.EvolucaoClinica(
         paciente_id=evolucao.paciente_id,
         agendamento_id=evolucao.agendamento_id,
         anotacoes_brutas=anotacoes_cripto,
-        rascunho_ia=None, # Ainda não temos o texto da IA
+        rascunho_ia=None,  # Ainda não temos o texto da IA
         formato_documento=evolucao.formato_documento.upper(),
-        status_documento="Processando", # Status temporário
-        modelo_ia=None
+        status_documento="Processando",  # Status temporário
+        modelo_ia=None,
     )
-    
+
     try:
         db.add(nova_evolucao)
         db.commit()
@@ -205,7 +231,9 @@ def criar_evolucao(
         db.rollback()
 
         # Pega o código padrão do erro no PostgreSQL (sqlstate no psycopg v3; pgcode no psycopg2)
-        codigo_pg = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+        codigo_pg = getattr(exc.orig, "sqlstate", None) or getattr(
+            exc.orig, "pgcode", None
+        )
 
         # 23505 é o código oficial do PostgreSQL para UniqueViolation (ex: agendamento_id duplicado)
         if codigo_pg == "23505":
@@ -226,24 +254,24 @@ def criar_evolucao(
             anotacoes_brutas=evolucao.anotacoes_brutas,
             formato=evolucao.formato_documento,
             objetivos_terapeuticos=objetivos_claros,
-            modelo="qwen2.5:3b"
+            modelo="qwen2.5:3b",
         )
-        
+
         # 5. Deu certo! Atualiza o banco com o rascunho
         nova_evolucao.rascunho_ia = security.encrypt_text(texto_gerado_ia)
         nova_evolucao.status_documento = "Rascunho"
         nova_evolucao.modelo_ia = "qwen2.5:3b"
-        
+
         db.commit()
         db.refresh(nova_evolucao)
-        
+
     except Exception as e:
         # 6. Se a IA falhar, não perdemos as anotações. Apenas avisamos o erro.
         nova_evolucao.status_documento = "Erro IA"
         db.commit()
         raise HTTPException(
-            status_code=503, 
-            detail=f"As anotações foram salvas, mas o motor de IA falhou: {str(e)}"
+            status_code=503,
+            detail=f"As anotações foram salvas, mas o motor de IA falhou: {e!s}",
         )
 
     # 7. Devolve os textos descriptografados sem alterar o objeto ORM em memória
@@ -261,32 +289,47 @@ def criar_evolucao(
         "finalizado_em": nova_evolucao.finalizado_em,
     }
 
-@app.patch("/evolucoes/{evolucao_id}/finalizar", response_model=schemas.EvolucaoResponse, tags=["Evoluções"])
+
+@app.patch(
+    "/evolucoes/{evolucao_id}/finalizar",
+    response_model=schemas.EvolucaoResponse,
+    tags=["Evoluções"],
+)
 def finalizar_evolucao(
-    evolucao_id: str, 
-    dados: schemas.EvolucaoFinalizar, 
+    evolucao_id: str,
+    dados: schemas.EvolucaoFinalizar,
     db: Session = Depends(get_db),
-    current_user: models.Usuario = Depends(get_current_user)
+    current_user: models.Usuario = Depends(get_current_user),
 ):
     # Faz um JOIN com Paciente para garantir que a evolução pertence a um paciente deste usuário
-    db_evolucao = db.query(models.EvolucaoClinica).join(models.Paciente).filter(
-        models.EvolucaoClinica.id == evolucao_id,
-        models.Paciente.usuario_id == current_user.id
-    ).first()
-    
+    db_evolucao = (
+        db.query(models.EvolucaoClinica)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
     if not db_evolucao:
-        raise HTTPException(status_code=404, detail="Evolução não encontrada ou acesso negado.")
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
 
     if db_evolucao.status_documento == "Finalizado":
-        raise HTTPException(status_code=400, detail="Esta evolução já foi finalizada e não pode ser alterada.")
+        raise HTTPException(
+            status_code=400,
+            detail="Esta evolução já foi finalizada e não pode ser alterada.",
+        )
 
     # Criptografa a edição final
     texto_final_cripto = security.encrypt_text(dados.texto_final)
-    
+
     db_evolucao.texto_final = texto_final_cripto
     db_evolucao.status_documento = "Finalizado"
-    db_evolucao.finalizado_em = datetime.now(timezone.utc)
-    
+    db_evolucao.finalizado_em = datetime.now(UTC)
+
     db.commit()
     db.refresh(db_evolucao)
 

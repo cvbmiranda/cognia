@@ -1,12 +1,16 @@
-import requests
 import logging
+
+import requests
 
 logger = logging.getLogger(__name__)
 
 OLLAMA_URL = "http://localhost:11434/api/generate"
 MODELO_ATUAL = "qwen2.5:3b"
 
-def gerar_rascunho_evolucao(anotacoes_brutas: str, formato_documento: str = "LIVRE") -> str:
+
+def gerar_rascunho_evolucao(
+    anotacoes_brutas: str, formato_documento: str = "LIVRE"
+) -> str:
     """
     Comunica com o Ollama local para transformar anotações em texto estruturado.
     """
@@ -36,7 +40,7 @@ def gerar_rascunho_evolucao(anotacoes_brutas: str, formato_documento: str = "LIV
             "5. Estruture o texto obrigatoriamente em 3 seções com os seguintes subtítulos exatos: "
             "Dados, Avaliação e Plano."
         )
-    else: # LIVRE
+    else:  # LIVRE
         system_prompt += (
             "5. Escreva um texto narrativo, em parágrafos contínuos, mantendo coesão e ordem cronológica "
             "dos fatos, sem utilizar subtítulos."
@@ -46,7 +50,7 @@ def gerar_rascunho_evolucao(anotacoes_brutas: str, formato_documento: str = "LIV
         "model": MODELO_ATUAL,
         "prompt": anotacoes_brutas,
         "system": system_prompt,
-        "stream": False
+        "stream": False,
     }
 
     try:
@@ -57,4 +61,4 @@ def gerar_rascunho_evolucao(anotacoes_brutas: str, formato_documento: str = "LIV
         return dados.get("response", "").strip()
     except requests.exceptions.RequestException as e:
         logger.error(f"Falha na comunicação com o Ollama: {e}")
-        raise RuntimeError(f"Erro ao gerar rascunho com IA: {str(e)}")
+        raise RuntimeError(f"Erro ao gerar rascunho com IA: {e!s}")

@@ -1,13 +1,23 @@
 from abc import ABC, abstractmethod
 
+
 class FormatoEvolucaoStrategy(ABC):
     @abstractmethod
-    def construir_prompt(self, anotacoes_brutas: str, objetivos_terapeuticos: str = None) -> str:
+    def construir_prompt(
+        self, anotacoes_brutas: str, objetivos_terapeuticos: str = None
+    ) -> str:
         pass
 
+
 class SoapStrategy(FormatoEvolucaoStrategy):
-    def construir_prompt(self, anotacoes_brutas: str, objetivos_terapeuticos: str = None) -> str:
-        contexto = f"Objetivos Terapêuticos do Paciente: {objetivos_terapeuticos}\n" if objetivos_terapeuticos else ""
+    def construir_prompt(
+        self, anotacoes_brutas: str, objetivos_terapeuticos: str = None
+    ) -> str:
+        contexto = (
+            f"Objetivos Terapêuticos do Paciente: {objetivos_terapeuticos}\n"
+            if objetivos_terapeuticos
+            else ""
+        )
         return f"""
 Você é um assistente clínico especializado em psicologia. 
 Sua tarefa é organizar as anotações brutas da sessão no formato SOAP (Subjetivo, Objetivo, Avaliação, Plano).
@@ -34,9 +44,16 @@ Anotações Brutas da Sessão Atual:
 Resposta Esperada:
 """
 
+
 class DapStrategy(FormatoEvolucaoStrategy):
-    def construir_prompt(self, anotacoes_brutas: str, objetivos_terapeuticos: str = None) -> str:
-        contexto = f"Objetivos Terapêuticos do Paciente: {objetivos_terapeuticos}\n" if objetivos_terapeuticos else ""
+    def construir_prompt(
+        self, anotacoes_brutas: str, objetivos_terapeuticos: str = None
+    ) -> str:
+        contexto = (
+            f"Objetivos Terapêuticos do Paciente: {objetivos_terapeuticos}\n"
+            if objetivos_terapeuticos
+            else ""
+        )
         return f"""
 Você é um assistente clínico especializado em psicologia. 
 Sua tarefa é organizar as anotações brutas da sessão no formato DAP (Dados, Avaliação, Plano).
@@ -61,8 +78,11 @@ Anotações Brutas da Sessão Atual:
 Resposta Esperada:
 """
 
+
 class LivreStrategy(FormatoEvolucaoStrategy):
-    def construir_prompt(self, anotacoes_brutas: str, objetivos_terapeuticos: str = None) -> str:
+    def construir_prompt(
+        self, anotacoes_brutas: str, objetivos_terapeuticos: str = None
+    ) -> str:
         # A estratégia livre já costuma funcionar bem sem exemplos, pois é apenas reescrita.
         return f"""
 Você é um assistente clínico especializado em psicologia.

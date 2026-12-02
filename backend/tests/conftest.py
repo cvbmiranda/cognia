@@ -1,4 +1,5 @@
 import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
@@ -68,6 +69,7 @@ def client(db_session, usuario_teste):
 
     # Limpa as substituições no fim de cada teste para não vazar estado
     app.dependency_overrides.clear()
+
 
 @pytest.fixture()
 def client_sem_auth(db_session):
