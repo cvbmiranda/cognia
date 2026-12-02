@@ -1,7 +1,15 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from app.models import Agendamento, AuditoriaLog, EvolucaoClinica, StatusAgendamento
+from app import security
+from app.models import (
+    Agendamento,
+    AuditoriaLog,
+    EvolucaoClinica,
+    Paciente,
+    StatusAgendamento,
+    Usuario,
+)
 
 
 def _criar_paciente_auxiliar(client, usuario_teste):
@@ -206,3 +214,70 @@ def test_finalizar_evolucao_ja_finalizada_retorna_erro(
     )
     # Aceita 400 (Bad Request) ou 409 (Conflict), dependendo do padrão da rota
     assert resp_segunda.status_code in (400, 409)
+
+
+def test_listar_evolucoes_paciente_ordena_filtra_e_bloqueia_idor(
+    client, usuario_teste, db_session
+):
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dra. Terceira",
+        email=f"terceira_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash_falso",
+        ativo=True,
+    )
+    db_session.add(outro_usuario)
+    db_session.flush()
+
+    meu_paciente = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="Paciente Evolucoes",
+        ativo=True,
+    )
+    paciente_alheio = Paciente(
+        usuario_id=outro_usuario.id,
+        nome_completo="Paciente De Outro",
+        ativo=True,
+    )
+    db_session.add_all([meu_paciente, paciente_alheio])
+    db_session.flush()
+
+    # Datas explícitas porque no Postgres NOW() congela no início da transação do teste
+    ev_antiga = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Sessão 1"),
+        rascunho_ia=security.encrypt_text("Rascunho 1"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        created_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC),
+    )
+    ev_recente = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Sessão 2"),
+        rascunho_ia=security.encrypt_text("Rascunho 2"),
+        formato_documento="SOAP",
+        status_documento="Rascunho",
+        created_at=datetime(2026, 12, 2, 10, 0, tzinfo=UTC),
+    )
+    db_session.add_all([ev_antiga, ev_recente])
+    db_session.flush()
+
+    # 1. Lista geral deve vir da mais recente para a mais antiga e descriptografada
+    resp = client.get(f"/pacientes/{meu_paciente.id}/evolucoes")
+    assert resp.status_code == 200
+    dados = resp.json()
+    assert [e["anotacoes_brutas"] for e in dados] == ["Sessão 2", "Sessão 1"]
+
+    # 2. Filtro por status_documento retorna apenas o status pedido
+    resp_filtro = client.get(
+        f"/pacientes/{meu_paciente.id}/evolucoes",
+        params={"status_documento": "Finalizado"},
+    )
+    assert resp_filtro.status_code == 200
+    dados_filtro = resp_filtro.json()
+    assert len(dados_filtro) == 1
+    assert dados_filtro[0]["anotacoes_brutas"] == "Sessão 1"
+
+    # 3. Tentar listar evoluções de paciente de outro usuário retorna 404
+    resp_negado = client.get(f"/pacientes/{paciente_alheio.id}/evolucoes")
+    assert resp_negado.status_code == 404

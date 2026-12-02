@@ -3,7 +3,7 @@ import os
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
@@ -31,6 +31,40 @@ app.add_middleware(
 )
 
 database.test_connection()
+
+
+def _serializar_paciente(db_paciente: models.Paciente) -> dict:
+    # Centraliza a descriptografia dos campos clínicos do paciente
+    return {
+        "id": db_paciente.id,
+        "usuario_id": db_paciente.usuario_id,
+        "nome_completo": db_paciente.nome_completo,
+        "telefone": db_paciente.telefone,
+        "queixa_principal": security.decrypt_text(db_paciente.queixa_principal),
+        "objetivos_terapeuticos": security.decrypt_text(
+            db_paciente.objetivos_terapeuticos
+        ),
+        "ativo": db_paciente.ativo,
+        "created_at": db_paciente.created_at,
+        "updated_at": db_paciente.updated_at,
+    }
+
+
+def _serializar_evolucao(db_evolucao: models.EvolucaoClinica) -> dict:
+    # Centraliza a descriptografia dos textos da evolução clínica
+    return {
+        "id": db_evolucao.id,
+        "paciente_id": db_evolucao.paciente_id,
+        "agendamento_id": db_evolucao.agendamento_id,
+        "anotacoes_brutas": security.decrypt_text(db_evolucao.anotacoes_brutas),
+        "rascunho_ia": security.decrypt_text(db_evolucao.rascunho_ia),
+        "texto_final": security.decrypt_text(db_evolucao.texto_final),
+        "formato_documento": db_evolucao.formato_documento,
+        "status_documento": db_evolucao.status_documento,
+        "modelo_ia": db_evolucao.modelo_ia,
+        "created_at": db_evolucao.created_at,
+        "finalizado_em": db_evolucao.finalizado_em,
+    }
 
 
 @app.get("/")
@@ -116,25 +150,120 @@ def criar_paciente(
         registro_id=str(db_paciente.id),
     )
 
-    return {
-        "id": db_paciente.id,
-        "usuario_id": db_paciente.usuario_id,
-        "nome_completo": db_paciente.nome_completo,
-        "telefone": db_paciente.telefone,
-        "queixa_principal": (
-            security.decrypt_text(db_paciente.queixa_principal)
-            if db_paciente.queixa_principal
-            else None
-        ),
-        "objetivos_terapeuticos": (
-            security.decrypt_text(db_paciente.objetivos_terapeuticos)
-            if db_paciente.objetivos_terapeuticos
-            else None
-        ),
-        "ativo": db_paciente.ativo,
-        "created_at": db_paciente.created_at,
-        "updated_at": db_paciente.updated_at,
-    }
+    return _serializar_paciente(db_paciente)
+
+
+@app.get(
+    "/pacientes/",
+    response_model=list[schemas.PacienteResponse],
+    tags=["Pacientes"],
+)
+def listar_pacientes(
+    busca: str | None = Query(None, description="Filtra por parte do nome do paciente"),
+    apenas_ativos: bool = Query(True, description="Retorna apenas pacientes ativos"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Isolamento: sempre restringe aos pacientes do psicólogo autenticado
+    query = db.query(models.Paciente).filter(
+        models.Paciente.usuario_id == current_user.id
+    )
+
+    if apenas_ativos:
+        query = query.filter(models.Paciente.ativo.is_(True))
+
+    # Busca parcial sem diferenciar maiúsculas/minúsculas (possível porque nome_completo não é cifrado)
+    if busca:
+        query = query.filter(models.Paciente.nome_completo.ilike(f"%{busca.strip()}%"))
+
+    pacientes = (
+        query.order_by(models.Paciente.nome_completo.asc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+    return [_serializar_paciente(p) for p in pacientes]
+
+
+@app.get(
+    "/pacientes/{paciente_id}",
+    response_model=schemas.PacienteResponse,
+    tags=["Pacientes"],
+)
+def obter_paciente(
+    paciente_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    db_paciente = (
+        db.query(models.Paciente)
+        .filter(
+            models.Paciente.id == paciente_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_paciente:
+        raise HTTPException(
+            status_code=404, detail="Paciente não encontrado ou acesso negado."
+        )
+
+    return _serializar_paciente(db_paciente)
+
+
+@app.get(
+    "/pacientes/{paciente_id}/evolucoes",
+    response_model=list[schemas.EvolucaoResponse],
+    tags=["Evoluções"],
+)
+def listar_evolucoes_paciente(
+    paciente_id: UUID,
+    status_documento: str | None = Query(
+        None,
+        description="Filtra por status (Processando, Rascunho, Finalizado, Erro IA)",
+    ),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Valida primeiro se o paciente existe e pertence ao usuário logado
+    db_paciente = (
+        db.query(models.Paciente)
+        .filter(
+            models.Paciente.id == paciente_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_paciente:
+        raise HTTPException(
+            status_code=404, detail="Paciente não encontrado ou acesso negado."
+        )
+
+    query = db.query(models.EvolucaoClinica).filter(
+        models.EvolucaoClinica.paciente_id == paciente_id
+    )
+
+    if status_documento:
+        query = query.filter(
+            models.EvolucaoClinica.status_documento == status_documento
+        )
+
+    # Mais recentes primeiro para montar o histórico/prontuário cronológico
+    evolucoes = (
+        query.order_by(models.EvolucaoClinica.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+    return [_serializar_evolucao(e) for e in evolucoes]
 
 
 @app.post(
@@ -176,6 +305,47 @@ def criar_agendamento(
         if "chk_horario_conflito" in str(e.orig):
             raise HTTPException(status_code=409, detail="Conflito de horário.")
         raise HTTPException(status_code=400, detail=f"Erro no banco: {e.orig!s}")
+
+
+@app.get(
+    "/agendamentos/",
+    response_model=list[schemas.AgendamentoResponse],
+    tags=["Agendamentos"],
+)
+def listar_agendamentos(
+    paciente_id: UUID | None = Query(None),
+    status_agendamento: str | None = Query(None, alias="status"),
+    data_inicio: datetime | None = Query(None),
+    data_fim: datetime | None = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Lista apenas a agenda do profissional logado
+    query = db.query(models.Agendamento).filter(
+        models.Agendamento.usuario_id == current_user.id
+    )
+
+    if paciente_id:
+        query = query.filter(models.Agendamento.paciente_id == paciente_id)
+
+    if status_agendamento:
+        query = query.filter(models.Agendamento.status == status_agendamento)
+
+    # Filtros de período úteis para o calendário semanal/mensal no frontend
+    if data_inicio:
+        query = query.filter(models.Agendamento.data_hora_inicio >= data_inicio)
+
+    if data_fim:
+        query = query.filter(models.Agendamento.data_hora_inicio <= data_fim)
+
+    return (
+        query.order_by(models.Agendamento.data_hora_inicio.asc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
 
 
 def processar_evolucao_em_background(
@@ -314,19 +484,7 @@ def criar_evolucao(
     )
 
     # 4. Devolve imediatamente a evolução criada (em milissegundos, sem travar no Ollama)
-    return {
-        "id": nova_evolucao.id,
-        "paciente_id": nova_evolucao.paciente_id,
-        "agendamento_id": nova_evolucao.agendamento_id,
-        "anotacoes_brutas": security.decrypt_text(nova_evolucao.anotacoes_brutas),
-        "rascunho_ia": security.decrypt_text(nova_evolucao.rascunho_ia),
-        "texto_final": security.decrypt_text(nova_evolucao.texto_final),
-        "formato_documento": nova_evolucao.formato_documento,
-        "status_documento": nova_evolucao.status_documento,
-        "modelo_ia": nova_evolucao.modelo_ia,
-        "created_at": nova_evolucao.created_at,
-        "finalizado_em": nova_evolucao.finalizado_em,
-    }
+    return _serializar_evolucao(nova_evolucao)
 
 
 @app.get(
@@ -354,19 +512,7 @@ def obter_evolucao(
             status_code=404, detail="Evolução não encontrada ou acesso negado."
         )
 
-    return {
-        "id": db_evolucao.id,
-        "paciente_id": db_evolucao.paciente_id,
-        "agendamento_id": db_evolucao.agendamento_id,
-        "anotacoes_brutas": security.decrypt_text(db_evolucao.anotacoes_brutas),
-        "rascunho_ia": security.decrypt_text(db_evolucao.rascunho_ia),
-        "texto_final": security.decrypt_text(db_evolucao.texto_final),
-        "formato_documento": db_evolucao.formato_documento,
-        "status_documento": db_evolucao.status_documento,
-        "modelo_ia": db_evolucao.modelo_ia,
-        "created_at": db_evolucao.created_at,
-        "finalizado_em": db_evolucao.finalizado_em,
-    }
+    return _serializar_evolucao(db_evolucao)
 
 
 @app.patch(
@@ -421,16 +567,4 @@ def finalizar_evolucao(
     )
 
     # Devolve os textos descriptografados sem alterar o objeto ORM em memória
-    return {
-        "id": db_evolucao.id,
-        "paciente_id": db_evolucao.paciente_id,
-        "agendamento_id": db_evolucao.agendamento_id,
-        "anotacoes_brutas": security.decrypt_text(db_evolucao.anotacoes_brutas),
-        "rascunho_ia": security.decrypt_text(db_evolucao.rascunho_ia),
-        "texto_final": security.decrypt_text(db_evolucao.texto_final),
-        "formato_documento": db_evolucao.formato_documento,
-        "status_documento": db_evolucao.status_documento,
-        "modelo_ia": db_evolucao.modelo_ia,
-        "created_at": db_evolucao.created_at,
-        "finalizado_em": db_evolucao.finalizado_em,
-    }
+    return _serializar_evolucao(db_evolucao)
