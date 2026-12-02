@@ -1,4 +1,7 @@
-from app.models import AuditoriaLog, EvolucaoClinica
+from datetime import datetime, timedelta, timezone
+import uuid
+
+from app.models import Agendamento, AuditoriaLog, EvolucaoClinica, StatusAgendamento
 
 
 def _criar_paciente_auxiliar(client, usuario_teste):
@@ -110,3 +113,44 @@ def test_finalizar_evolucao_e_registrar_auditoria(
     )
     assert log is not None
     assert log.usuario_id == usuario_teste.id
+
+
+def test_criar_evolucao_agendamento_duplicado_retorna_409(
+    client, usuario_teste, db_session, monkeypatch
+):
+    paciente_id = _criar_paciente_auxiliar(client, usuario_teste)
+
+    # Evita chamar o Ollama real durante o teste
+    monkeypatch.setattr(
+        "app.main.processar_evolucao_clinica",
+        lambda *args, **kwargs: "Rascunho mockado.",
+    )
+
+    # Cria um agendamento real dentro da transação temporária para satisfazer a FK
+    inicio = datetime.now(timezone.utc)
+    agendamento = Agendamento(
+        id=uuid.uuid4(),
+        paciente_id=uuid.UUID(paciente_id),
+        usuario_id=usuario_teste.id,
+        data_hora_inicio=inicio,
+        data_hora_fim=inicio + timedelta(hours=1),
+        status=StatusAgendamento.AGENDADO.value,
+    )
+    db_session.add(agendamento)
+    db_session.flush()
+
+    payload = {
+        "paciente_id": paciente_id,
+        "agendamento_id": str(agendamento.id),
+        "anotacoes_brutas": "Primeira anotação da consulta.",
+        "formato_documento": "LIVRE",
+    }
+
+    # Primeira chamada deve funcionar normalmente
+    resp_1 = client.post("/evolucoes/", json=payload)
+    assert resp_1.status_code == 200
+
+    # Segunda chamada com o mesmo agendamento_id deve ser barrada com 409
+    resp_2 = client.post("/evolucoes/", json=payload)
+    assert resp_2.status_code == 409
+    assert "agendamento" in resp_2.json()["detail"].lower()

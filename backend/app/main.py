@@ -167,6 +167,22 @@ def criar_evolucao(
     if not db_paciente:
         raise HTTPException(status_code=404, detail="Paciente não encontrado ou acesso negado.")
 
+    # Verifica se veio um agendamento_id na requisição (já que o campo é opcional)
+    if evolucao.agendamento_id is not None:
+        # Busca no banco se já existe alguma evolução ligada a esse agendamento
+        evolucao_existente = (
+            db.query(models.EvolucaoClinica)
+            .filter(models.EvolucaoClinica.agendamento_id == evolucao.agendamento_id)
+            .first()
+        )
+
+        # Se já existir, interrompe o fluxo antes de salvar ou chamar a IA
+        if evolucao_existente:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Já existe uma evolução clínica vinculada a este agendamento.",
+            )
+
     # 2. SALVA AS ANOTAÇÕES PRIMEIRO (Prevenção contra falha da IA)
     anotacoes_cripto = security.encrypt_text(evolucao.anotacoes_brutas)
     
@@ -180,9 +196,17 @@ def criar_evolucao(
         modelo_ia=None
     )
     
-    db.add(nova_evolucao)
-    db.commit()
-    db.refresh(nova_evolucao)
+    try:
+        db.add(nova_evolucao)
+        db.commit()
+        db.refresh(nova_evolucao)
+    except IntegrityError:
+        # Desfaz a transação quebrada para não travar a sessão do SQLAlchemy
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Conflito ao salvar evolução: agendamento já vinculado ou referência inválida.",
+        )
 
     # 3. Prepara os dados para a IA
     objetivos_claros = security.decrypt_text(db_paciente.objetivos_terapeuticos)
