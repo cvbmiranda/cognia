@@ -1,6 +1,9 @@
+import logging
+import os
 from datetime import UTC, datetime
+from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
@@ -12,7 +15,10 @@ from app.deps import get_current_user
 from app.security import create_access_token, get_password_hash, verify_password
 
 from . import database, models, schemas, security
-from .database import get_db
+from .database import SessionLocal, get_db
+
+logger = logging.getLogger(__name__)
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 
 app = FastAPI(title="CognIA API - Gestão Clínica")
 
@@ -172,9 +178,61 @@ def criar_agendamento(
         raise HTTPException(status_code=400, detail=f"Erro no banco: {e.orig!s}")
 
 
+def processar_evolucao_em_background(
+    evolucao_id: UUID,
+    anotacoes_brutas: str,
+    formato_documento: str,
+    objetivos_terapeuticos: str | None = None,
+    session_factory=None,  # Permite trocar a fábrica de sessão nos testes
+) -> None:
+    # Abre uma sessão nova e independente só para esta execução em segundo plano
+    factory = session_factory or SessionLocal
+    db = factory()
+    try:
+        # Busca a evolução que acabou de ser salva com status "Processando"
+        evolucao = (
+            db.query(models.EvolucaoClinica)
+            .filter(models.EvolucaoClinica.id == evolucao_id)
+            .first()
+        )
+        if not evolucao:
+            return
+
+        # Chama o Ollama fora da requisição HTTP
+        rascunho = processar_evolucao_clinica(
+            anotacoes_brutas=anotacoes_brutas,
+            formato=formato_documento,
+            objetivos_terapeuticos=objetivos_terapeuticos,
+            modelo=OLLAMA_MODEL,
+        )
+
+        # Criptografa o rascunho antes de gravar
+        evolucao.rascunho_ia = security.encrypt_text(rascunho)
+        evolucao.status_documento = "Rascunho"
+        evolucao.modelo_ia = OLLAMA_MODEL
+        db.commit()
+    except Exception:
+        # Registra a exceção completa com traceback nos logs do servidor para depuração
+        logger.exception("Falha ao processar evolução %s com o Ollama", evolucao_id)
+        # Se o Ollama der timeout ou erro, garante rollback e marca como "Erro IA"
+        db.rollback()
+        evolucao = (
+            db.query(models.EvolucaoClinica)
+            .filter(models.EvolucaoClinica.id == evolucao_id)
+            .first()
+        )
+        if evolucao:
+            evolucao.status_documento = "Erro IA"
+            db.commit()
+    finally:
+        # Fecha a sessão independente para não vazar conexões no pool do Postgres
+        db.close()
+
+
 @app.post("/evolucoes/", response_model=schemas.EvolucaoResponse, tags=["Evoluções"])
 def criar_evolucao(
     evolucao: schemas.EvolucaoCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: models.Usuario = Depends(get_current_user),
 ):
@@ -245,36 +303,17 @@ def criar_evolucao(
         # Qualquer outro IntegrityError (NOT NULL, CHECK, FK) é relançado para mostrar a causa real
         raise
 
-    # 3. Prepara os dados para a IA
+    # 3. Agenda a chamada ao Ollama para rodar em segundo plano depois que a resposta sair
     objetivos_claros = security.decrypt_text(db_paciente.objetivos_terapeuticos)
+    background_tasks.add_task(
+        processar_evolucao_em_background,
+        nova_evolucao.id,
+        evolucao.anotacoes_brutas,
+        evolucao.formato_documento,
+        objetivos_claros,
+    )
 
-    # 4. Tenta chamar o modelo local
-    try:
-        texto_gerado_ia = processar_evolucao_clinica(
-            anotacoes_brutas=evolucao.anotacoes_brutas,
-            formato=evolucao.formato_documento,
-            objetivos_terapeuticos=objetivos_claros,
-            modelo="qwen2.5:3b",
-        )
-
-        # 5. Deu certo! Atualiza o banco com o rascunho
-        nova_evolucao.rascunho_ia = security.encrypt_text(texto_gerado_ia)
-        nova_evolucao.status_documento = "Rascunho"
-        nova_evolucao.modelo_ia = "qwen2.5:3b"
-
-        db.commit()
-        db.refresh(nova_evolucao)
-
-    except Exception as e:  # noqa: BLE001
-        # 6. Se a IA falhar, não perdemos as anotações. Apenas avisamos o erro.
-        nova_evolucao.status_documento = "Erro IA"
-        db.commit()
-        raise HTTPException(
-            status_code=503,
-            detail=f"As anotações foram salvas, mas o motor de IA falhou: {e!s}",
-        )
-
-    # 7. Devolve os textos descriptografados sem alterar o objeto ORM em memória
+    # 4. Devolve imediatamente a evolução criada (em milissegundos, sem travar no Ollama)
     return {
         "id": nova_evolucao.id,
         "paciente_id": nova_evolucao.paciente_id,
@@ -287,6 +326,46 @@ def criar_evolucao(
         "modelo_ia": nova_evolucao.modelo_ia,
         "created_at": nova_evolucao.created_at,
         "finalizado_em": nova_evolucao.finalizado_em,
+    }
+
+
+@app.get(
+    "/evolucoes/{evolucao_id}",
+    response_model=schemas.EvolucaoResponse,
+    tags=["Evoluções"],
+)
+def obter_evolucao(
+    evolucao_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    db_evolucao = (
+        db.query(models.EvolucaoClinica)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_evolucao:
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
+
+    return {
+        "id": db_evolucao.id,
+        "paciente_id": db_evolucao.paciente_id,
+        "agendamento_id": db_evolucao.agendamento_id,
+        "anotacoes_brutas": security.decrypt_text(db_evolucao.anotacoes_brutas),
+        "rascunho_ia": security.decrypt_text(db_evolucao.rascunho_ia),
+        "texto_final": security.decrypt_text(db_evolucao.texto_final),
+        "formato_documento": db_evolucao.formato_documento,
+        "status_documento": db_evolucao.status_documento,
+        "modelo_ia": db_evolucao.modelo_ia,
+        "created_at": db_evolucao.created_at,
+        "finalizado_em": db_evolucao.finalizado_em,
     }
 
 

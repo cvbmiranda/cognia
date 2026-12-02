@@ -39,8 +39,17 @@ def test_criar_evolucao_com_ia_mockada(client, usuario_teste, monkeypatch):
     assert response.status_code == 200
     dados = response.json()
     assert dados["paciente_id"] == paciente_id
-    assert dados["rascunho_ia"] == "Rascunho clínico gerado pelo mock da IA."
-    assert dados["status_documento"] == "Rascunho"
+    assert dados["status_documento"] == "Processando"
+    assert dados["rascunho_ia"] is None
+
+    # Consulta a evolução após a conclusão da tarefa em background
+    resp_consulta = client.get(f"/evolucoes/{dados['id']}")
+    assert resp_consulta.status_code == 200
+    dados_processados = resp_consulta.json()
+    assert (
+        dados_processados["rascunho_ia"] == "Rascunho clínico gerado pelo mock da IA."
+    )
+    assert dados_processados["status_documento"] == "Rascunho"
 
 
 def test_criar_evolucao_erro_ia_salva_status_erro(
@@ -60,7 +69,11 @@ def test_criar_evolucao_erro_ia_salva_status_erro(
         "formato_documento": "LIVRE",
     }
 
-    client.post("/evolucoes/", json=payload)
+    resp = client.post("/evolucoes/", json=payload)
+    assert resp.status_code == 200
+
+    # Expira o cache da sessão do teste para ler o estado gravado pela tarefa em background
+    db_session.expire_all()
 
     # Confirma que a base de dados aceitou o estado 'Erro IA' sem violar chk_status_documento
     evolucao = (

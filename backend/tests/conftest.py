@@ -4,13 +4,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
+from app import main as main_module
 from app.database import engine, get_db
 from app.main import app, get_current_user
 from app.models import Usuario
 
 
 @pytest.fixture()
-def db_session():
+def db_session(monkeypatch):
     # Abre uma conexão real com o PostgreSQL e inicia uma transação "externa"
     connection = engine.connect()
     transaction = connection.begin()
@@ -24,6 +25,8 @@ def db_session():
         autoflush=False,
         join_transaction_mode="create_savepoint",
     )
+    # Garante que tarefas em background usem a mesma transação temporária do teste
+    monkeypatch.setattr(main_module, "SessionLocal", TestingSessionLocal)
     session = TestingSessionLocal()
 
     try:
@@ -55,6 +58,7 @@ def usuario_teste(db_session):
 def client(db_session, usuario_teste):
     # Faz a API usar a nossa sessão temporária no lugar da conexão padrão
     def override_get_db():
+        db_session.expire_all()
         yield db_session
 
     # Faz a API achar que o usuario_teste está logado via JWT
@@ -76,6 +80,7 @@ def client_sem_auth(db_session):
     # Sobrescreve APENAS o banco para manter o rollback automático.
     # Não sobrescrevemos get_current_user para testar a segurança JWT real.
     def override_get_db():
+        db_session.expire_all()
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
