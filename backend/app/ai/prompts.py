@@ -4,14 +4,14 @@ from abc import ABC, abstractmethod
 class FormatoEvolucaoStrategy(ABC):
     @abstractmethod
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str = None
+        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
     ) -> str:
         pass
 
 
 class SoapStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str = None
+        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
     ) -> str:
         contexto = (
             f"Objetivos Terapêuticos do Paciente: {objetivos_terapeuticos}\n"
@@ -47,7 +47,7 @@ Resposta Esperada:
 
 class DapStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str = None
+        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
     ) -> str:
         contexto = (
             f"Objetivos Terapêuticos do Paciente: {objetivos_terapeuticos}\n"
@@ -81,7 +81,7 @@ Resposta Esperada:
 
 class LivreStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str = None
+        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
     ) -> str:
         # A estratégia livre já costuma funcionar bem sem exemplos, pois é apenas reescrita.
         return f"""

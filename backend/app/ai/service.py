@@ -16,7 +16,7 @@ def _fabricar_strategy(formato: str):
 def processar_evolucao_clinica(
     anotacoes_brutas: str,
     formato: str,
-    objetivos_terapeuticos: str = None,
+    objetivos_terapeuticos: str | None = None,
     modelo: str = "qwen2.5:3b",
 ) -> str:
 

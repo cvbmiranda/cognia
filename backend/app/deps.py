@@ -1,10 +1,11 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from app import models
 from app.database import get_db
-from app.security import ALGORITHM, SECRET_KEY, JWTError, jwt
+from app.security import ALGORITHM, SECRET_KEY
 
 # Diz ao FastAPI onde é a rota de login
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")

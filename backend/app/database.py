@@ -31,11 +31,11 @@ logger = logging.getLogger(__name__)
 def test_connection():
     try:
         # Tenta abrir uma conexão real para forçar o erro se o banco não estiver pronto
-        with engine.connect() as conn:
+        with engine.connect():
             logger.info("Conexão com o banco de dados estabelecida com sucesso!")
     except Exception as e:
         logger.error(f"Falha na conexão: {e}")
-        raise e
+        raise
 
 
 def get_db():

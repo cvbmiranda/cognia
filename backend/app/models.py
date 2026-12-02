@@ -2,7 +2,6 @@ import enum
 import uuid
 
 from sqlalchemy import (
-    UUID,
     Boolean,
     CheckConstraint,
     Column,
@@ -12,7 +11,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    func,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship

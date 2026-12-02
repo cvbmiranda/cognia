@@ -26,5 +26,5 @@ def gerar_texto_ia(prompt: str, modelo: str = "qwen2.5:3b") -> str:
         raise RuntimeError(
             "Não foi possível conectar ao Ollama. Verifique se o serviço está rodando no terminal."
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         raise RuntimeError(f"Erro na comunicação com a IA: {e!s}")

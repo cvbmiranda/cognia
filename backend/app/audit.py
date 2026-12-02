@@ -8,8 +8,8 @@ def registrar_auditoria(
     usuario_id: str,
     acao: str,
     tabela_afetada: str,
-    registro_id: str = None,
-    detalhes: str = None,
+    registro_id: str | None = None,
+    detalhes: str | None = None,
 ):
     novo_log = AuditoriaLog(
         usuario_id=usuario_id,

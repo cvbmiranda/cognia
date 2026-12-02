@@ -265,7 +265,7 @@ def criar_evolucao(
         db.commit()
         db.refresh(nova_evolucao)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         # 6. Se a IA falhar, não perdemos as anotações. Apenas avisamos o erro.
         nova_evolucao.status_documento = "Erro IA"
         db.commit()

@@ -1,0 +1,3 @@
+[tool.ruff.lint]
+# FastAPI utiliza Depends(...) como valor padrão de parâmetros nas rotas
+ignore = ["B008"]
