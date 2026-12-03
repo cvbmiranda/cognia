@@ -95,6 +95,14 @@ def obter_paciente(
             status_code=404, detail="Paciente não encontrado ou acesso negado."
         )
 
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="VISUALIZAR_PACIENTE",
+        tabela_afetada="pacientes",
+        registro_id=str(db_paciente.id),
+    )
+
     return serializar_paciente(db_paciente)
 
 

@@ -88,6 +88,22 @@ def criar_evolucao(
 
     # Verifica se veio um agendamento_id na requisição (já que o campo é opcional)
     if evolucao.agendamento_id is not None:
+        # Garante que o agendamento existe, pertence ao usuário logado e ao mesmo paciente
+        db_agendamento = (
+            db.query(models.Agendamento)
+            .filter(
+                models.Agendamento.id == evolucao.agendamento_id,
+                models.Agendamento.usuario_id == current_user.id,
+                models.Agendamento.paciente_id == evolucao.paciente_id,
+            )
+            .first()
+        )
+        if not db_agendamento:
+            raise HTTPException(
+                status_code=404,
+                detail="Agendamento não encontrado ou não pertence a este paciente.",
+            )
+
         # Busca no banco se já existe alguma evolução ligada a esse agendamento
         evolucao_existente = (
             db.query(models.EvolucaoClinica)
@@ -110,8 +126,8 @@ def criar_evolucao(
         agendamento_id=evolucao.agendamento_id,
         anotacoes_brutas=anotacoes_cripto,
         rascunho_ia=None,  # Ainda não temos o texto da IA
-        formato_documento=evolucao.formato_documento.upper(),
-        status_documento="Processando",  # Status temporário
+        formato_documento=evolucao.formato_documento.value,
+        status_documento=models.StatusDocumento.PROCESSANDO.value,  # Status temporário
         modelo_ia=None,
     )
 
@@ -138,13 +154,21 @@ def criar_evolucao(
         # Qualquer outro IntegrityError (NOT NULL, CHECK, FK) é relançado para mostrar a causa real
         raise
 
-    # 3. Agenda a chamada ao Ollama para rodar em segundo plano depois que a resposta sair
+    # 3. Registra auditoria e agenda a chamada ao Ollama em segundo plano
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="CRIAR_EVOLUCAO",
+        tabela_afetada="evolucoes_clinicas",
+        registro_id=str(nova_evolucao.id),
+    )
+
     objetivos_claros = security.decrypt_text(db_paciente.objetivos_terapeuticos)
     background_tasks.add_task(
         processar_evolucao_em_background,
         nova_evolucao.id,
         evolucao.anotacoes_brutas,
-        evolucao.formato_documento,
+        evolucao.formato_documento.value,
         objetivos_claros,
     )
 
@@ -172,6 +196,14 @@ def obter_evolucao(
         raise HTTPException(
             status_code=404, detail="Evolução não encontrada ou acesso negado."
         )
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="VISUALIZAR_EVOLUCAO",
+        tabela_afetada="evolucoes_clinicas",
+        registro_id=str(db_evolucao.id),
+    )
 
     return serializar_evolucao(db_evolucao)
 
@@ -201,10 +233,16 @@ def finalizar_evolucao(
             status_code=404, detail="Evolução não encontrada ou acesso negado."
         )
 
-    if db_evolucao.status_documento == "Finalizado":
+    if db_evolucao.status_documento == models.StatusDocumento.FINALIZADO.value:
         raise HTTPException(
             status_code=400,
             detail="Esta evolução já foi finalizada e não pode ser alterada.",
+        )
+
+    if db_evolucao.status_documento == models.StatusDocumento.PROCESSANDO.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Não é possível finalizar enquanto a evolução está sendo processada pela IA.",
         )
 
     # Criptografa a edição final

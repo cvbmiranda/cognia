@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from uuid import UUID
 
@@ -7,9 +8,10 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas, security
 from app.database import get_db
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, registrar_auditoria
 from app.serializers import serializar_agendamento
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/agendamentos", tags=["Agendamentos"])
 
 
@@ -37,6 +39,7 @@ def criar_agendamento(
     # Define o dono exclusivamente a partir do JWT e criptografa observações
     dados_agendamento = agendamento.model_dump()
     dados_agendamento["usuario_id"] = current_user.id
+    dados_agendamento["status"] = agendamento.status.value
     if "observacoes" in dados_agendamento:
         dados_agendamento["observacoes"] = security.encrypt_text(
             dados_agendamento["observacoes"]
@@ -48,12 +51,23 @@ def criar_agendamento(
     try:
         db.commit()
         db.refresh(novo_agendamento)
+        registrar_auditoria(
+            db=db,
+            usuario_id=str(current_user.id),
+            acao="CRIAR_AGENDAMENTO",
+            tabela_afetada="agendamentos",
+            registro_id=str(novo_agendamento.id),
+        )
         return serializar_agendamento(novo_agendamento)
     except IntegrityError as e:
         db.rollback()
         if "chk_horario_conflito" in str(e.orig):
             raise HTTPException(status_code=409, detail="Conflito de horário.")
-        raise HTTPException(status_code=400, detail=f"Erro no banco: {e.orig!s}")
+        logger.exception("Erro de integridade ao criar agendamento")
+        raise HTTPException(
+            status_code=400,
+            detail="Não foi possível criar o agendamento com os dados informados.",
+        )
 
 
 @router.get("/", response_model=list[schemas.AgendamentoResponse])
@@ -149,9 +163,22 @@ def atualizar_agendamento(
     try:
         db.commit()
         db.refresh(db_agendamento)
+        registrar_auditoria(
+            db=db,
+            usuario_id=str(current_user.id),
+            acao="ATUALIZAR_AGENDAMENTO",
+            tabela_afetada="agendamentos",
+            registro_id=str(db_agendamento.id),
+        )
         return serializar_agendamento(db_agendamento)
     except IntegrityError as e:
         db.rollback()
         if "chk_horario_conflito" in str(e.orig):
             raise HTTPException(status_code=409, detail="Conflito de horário.")
-        raise HTTPException(status_code=400, detail=f"Erro no banco: {e.orig!s}")
+        logger.exception(
+            "Erro de integridade ao atualizar agendamento %s", agendamento_id
+        )
+        raise HTTPException(
+            status_code=400,
+            detail="Não foi possível atualizar o agendamento com os dados informados.",
+        )

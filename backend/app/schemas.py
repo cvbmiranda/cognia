@@ -1,7 +1,14 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from .models import FormatoDocumento, StatusAgendamento
 
@@ -13,7 +20,9 @@ class UsuarioBase(BaseModel):
 
 
 class UsuarioCreate(UsuarioBase):
-    senha: str  # Apenas para a criação, nunca retornamos isto
+    senha: str = Field(
+        ..., min_length=6
+    )  # Apenas para a criação, nunca retornamos isto
 
 
 class UsuarioResponse(UsuarioBase):
@@ -70,12 +79,16 @@ class AgendamentoBase(BaseModel):
     paciente_id: UUID
     data_hora_inicio: datetime
     data_hora_fim: datetime
-    status: str = "Agendado"
+    status: StatusAgendamento = StatusAgendamento.AGENDADO
     observacoes: str | None = None
 
 
 class AgendamentoCreate(AgendamentoBase):
-    pass
+    @model_validator(mode="after")
+    def validar_intervalo_horario(self) -> "AgendamentoCreate":
+        if self.data_hora_fim <= self.data_hora_inicio:
+            raise ValueError("data_hora_fim deve ser posterior a data_hora_inicio.")
+        return self
 
 
 class AgendamentoResponse(AgendamentoBase):
@@ -91,13 +104,23 @@ class AgendamentoUpdate(BaseModel):
     status: StatusAgendamento | None = None
     observacoes: str | None = None
 
+    @model_validator(mode="after")
+    def validar_intervalo_horario(self) -> "AgendamentoUpdate":
+        if (
+            self.data_hora_inicio is not None
+            and self.data_hora_fim is not None
+            and self.data_hora_fim <= self.data_hora_inicio
+        ):
+            raise ValueError("data_hora_fim deve ser posterior a data_hora_inicio.")
+        return self
+
 
 # --- EVOLUÇÕES CLÍNICAS ---
 class EvolucaoCreate(BaseModel):
     paciente_id: UUID
     agendamento_id: UUID | None = None
     anotacoes_brutas: str
-    formato_documento: str = "LIVRE"  # SOAP, DAP ou LIVRE
+    formato_documento: FormatoDocumento = FormatoDocumento.LIVRE
 
 
 class EvolucaoResponse(BaseModel):
@@ -123,6 +146,13 @@ class EvolucaoResponse(BaseModel):
 
 class EvolucaoFinalizar(BaseModel):
     texto_final: str
+
+    @field_validator("texto_final")
+    @classmethod
+    def validar_texto_final_nao_vazio(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("O campo texto_final não pode ser vazio.")
+        return value
 
 
 class EvolucaoReprocessar(BaseModel):

@@ -1,5 +1,8 @@
-from .ollama_client import gerar_texto_ia
+from .ollama_client import OllamaProvider
 from .prompts import DapStrategy, LivreStrategy, SoapStrategy
+from .provider import AIProvider
+
+_default_provider: AIProvider = OllamaProvider()
 
 
 def _fabricar_strategy(formato: str):
@@ -18,17 +21,10 @@ def processar_evolucao_clinica(
     formato: str,
     objetivos_terapeuticos: str | None = None,
     modelo: str = "qwen2.5:3b",
+    provider: AIProvider | None = None,
 ) -> str:
-
-    # Orquestra o fluxo completo: escolhe o formato, monta o prompt e chama a IA.
-
-    # 1. Pega o construtor correto (SOAP, DAP ou LIVRE)
+    # Orquestra o fluxo completo: escolhe o formato, monta o prompt e chama o provedor de IA.
     estrategia = _fabricar_strategy(formato)
-
-    # 2. Constrói o prompt blindado
     prompt = estrategia.construir_prompt(anotacoes_brutas, objetivos_terapeuticos)
-
-    # 3. Dispara para o Ollama processar
-    texto_final = gerar_texto_ia(prompt=prompt, modelo=modelo)
-
-    return texto_final
+    provedor_ativo = provider or _default_provider
+    return provedor_ativo.gerar_texto(prompt=prompt, modelo=modelo)

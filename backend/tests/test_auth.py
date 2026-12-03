@@ -334,3 +334,80 @@ def test_redefinir_senha_token_invalido_ou_expirado_retorna_400(
         json={"token": token_expirado, "nova_senha": "NovaSenha123!"},
     )
     assert resp_expirado.status_code == 400
+
+
+def test_token_password_reset_nao_acessa_rota_protegida_retorna_401(
+    client_sem_auth, db_session
+):
+    usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dra. Isolamento JWT",
+        email=f"jwt_iso_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash=security.get_password_hash("SenhaForte123!"),
+        ativo=True,
+    )
+    db_session.add(usuario)
+    db_session.flush()
+
+    reset_token = security.create_password_reset_token(
+        usuario_id=str(usuario.id),
+        senha_hash=usuario.senha_hash,
+    )
+
+    resp = client_sem_auth.get(
+        "/pacientes/",
+        headers={"Authorization": f"Bearer {reset_token}"},
+    )
+    assert resp.status_code == 401
+
+
+def test_usuario_inativo_nao_loga_nem_acessa_rota_protegida(
+    client_sem_auth, db_session
+):
+    email = f"inativo_{uuid.uuid4().hex[:8]}@cognia.com"
+    senha = "SenhaForte123!"
+    usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dr. Inativo",
+        email=email,
+        senha_hash=security.get_password_hash(senha),
+        ativo=True,
+    )
+    db_session.add(usuario)
+    db_session.flush()
+
+    # Emite um token de acesso enquanto o usuário ainda está ativo
+    resp_login_ok = client_sem_auth.post(
+        "/login", data={"username": email, "password": senha}
+    )
+    assert resp_login_ok.status_code == 200
+    token = resp_login_ok.json()["access_token"]
+
+    # Desativa o usuário no banco
+    usuario.ativo = False
+    db_session.flush()
+
+    # Não consegue mais logar
+    resp_login_negado = client_sem_auth.post(
+        "/login", data={"username": email, "password": senha}
+    )
+    assert resp_login_negado.status_code == 401
+
+    # Nem acessar rotas protegidas com o token emitido anteriormente
+    resp_rota_negada = client_sem_auth.get(
+        "/pacientes/", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert resp_rota_negada.status_code == 401
+
+
+def test_cadastro_senha_curta_retorna_422(client_sem_auth):
+    for senha_curta in ("a", "12", "123", "1234", "12345"):
+        resp = client_sem_auth.post(
+            "/usuarios/",
+            json={
+                "nome": "Dr. Senha Curta",
+                "email": f"curta_{uuid.uuid4().hex[:8]}@cognia.com",
+                "senha": senha_curta,
+            },
+        )
+        assert resp.status_code == 422

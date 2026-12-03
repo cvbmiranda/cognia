@@ -1,7 +1,7 @@
 import pytest
 
 from app.ai.prompts import DapStrategy, LivreStrategy, SoapStrategy
-from app.ai.service import _fabricar_strategy
+from app.ai.service import _fabricar_strategy, processar_evolucao_clinica
 
 
 @pytest.mark.parametrize(
@@ -94,3 +94,25 @@ def test_prompt_livre_exige_texto_corrido_em_portugues_sem_invencao():
 
     assert "texto corrido clínico, objetivo e coeso em português brasileiro" in prompt
     assert "NÃO invente, deduza ou adicione fatos nem técnicas" in prompt
+
+
+def test_processar_evolucao_clinica_aceita_ai_provider_injetado():
+    chamadas = []
+
+    class FakeProvider:
+        def gerar_texto(self, prompt: str, modelo: str = "qwen2.5:3b") -> str:
+            chamadas.append((prompt, modelo))
+            return "Resposta gerada pelo provedor fake."
+
+    resultado = processar_evolucao_clinica(
+        anotacoes_brutas="Paciente relatou boa evolução.",
+        formato="SOAP",
+        objetivos_terapeuticos="Fortalecer autonomia",
+        modelo="modelo-teste",
+        provider=FakeProvider(),
+    )
+
+    assert resultado == "Resposta gerada pelo provedor fake."
+    assert len(chamadas) == 1
+    assert "Paciente relatou boa evolução." in chamadas[0][0]
+    assert chamadas[0][1] == "modelo-teste"

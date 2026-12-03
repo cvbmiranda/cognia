@@ -133,6 +133,18 @@ def test_obter_paciente_por_id_e_bloqueio_idor(client, usuario_teste, db_session
     assert resp_ok.status_code == 200
     assert resp_ok.json()["queixa_principal"] == "Estresse laboral"
 
+    # Confirma registro de auditoria ao visualizar paciente
+    log_vis = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "VISUALIZAR_PACIENTE",
+            AuditoriaLog.registro_id == str(meu_paciente.id),
+            AuditoriaLog.usuario_id == usuario_teste.id,
+        )
+        .first()
+    )
+    assert log_vis is not None
+
     # Tentar acessar paciente de outro usuário retorna 404 (proteção contra IDOR)
     resp_negado = client.get(f"/pacientes/{paciente_alheio.id}")
     assert resp_negado.status_code == 404

@@ -23,14 +23,16 @@ def get_current_user(
     )
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        usuario_id: str = payload.get("sub")
+        if payload.get("purpose") != "access":
+            raise credentials_exception
+        usuario_id: str | None = payload.get("sub")
         if usuario_id is None:
             raise credentials_exception
     except JWTError:
         raise credentials_exception
 
     user = db.query(models.Usuario).filter(models.Usuario.id == usuario_id).first()
-    if user is None:
+    if user is None or user.ativo is not True:
         raise credentials_exception
 
     return user

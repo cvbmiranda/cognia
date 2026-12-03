@@ -44,12 +44,12 @@ cognia/
 
 ## Decisões de segurança e integridade clínica
 
-- **Autenticação JWT e proteção contra IDOR:** o `usuario_id` nunca é aceito no payload de criação; todas as leituras, edições e ações filtram obrigatoriamente pelo `current_user.id` extraído do token JWT, retornando `404` para recursos inexistentes ou pertencentes a outro profissional.
+- **Autenticação JWT e proteção contra IDOR:** o `usuario_id` nunca é aceito no payload de criação; todas as leituras, edições e ações filtram obrigatoriamente pelo `current_user.id` extraído do token JWT (`purpose: "access"`), retornando `404` para recursos inexistentes ou pertencentes a outro profissional. No frontend, o armazenamento do JWT em `localStorage` é uma decisão consciente do MVP; a migração para cookies `HttpOnly` com `SameSite` está prevista no roadmap para endurecimento em produção.
 - **Criptografia em repouso (Fernet):** `Paciente.queixa_principal`, `Paciente.objetivos_terapeuticos`, `Agendamento.observacoes`, `EvolucaoClinica.anotacoes_brutas`, `rascunho_ia` e `texto_final` são criptografados antes da persistência no banco e descriptografados apenas na serialização da resposta.
 - **Imutabilidade e retificação de prontuário:** evoluções com status `Finalizado` não podem ser editadas nem reprocessadas. Correções ou adendos geram novos registros imutáveis vinculados via `evolucao_retificada_id`, preservando integralmente o documento original.
-- **Integridade no banco de dados:** constraints `CHECK` para status e formatos, `UNIQUE` para evitar mais de uma evolução vinculada ao mesmo agendamento e `EXCLUDE USING gist` para impedir conflitos de horário na agenda.
+- **Integridade no banco de dados:** constraints `CHECK` para status, formatos e janela de horário (`chk_horario_valido`), `UNIQUE` para evitar mais de uma evolução vinculada ao mesmo agendamento e `EXCLUDE USING gist` para impedir conflitos de horário na agenda.
 - **Recuperação de senha de uso único:** `POST /esqueci-senha` responde sempre com a mesma mensagem genérica (anti-enumeração). O token JWT de redefinição expira em 15 minutos e carrega um fingerprint SHA-256 curto do `senha_hash` atual — ao trocar a senha, o token é invalidado automaticamente sem tabela extra.
-- **Auditoria:** operações sensíveis (`CRIAR_PACIENTE`, `ATUALIZAR_PACIENTE`, `FINALIZAR_EVOLUCAO`, `RETIFICAR_EVOLUCAO`, `SOLICITAR_REDEFINICAO_SENHA` e `REDEFINIR_SENHA`) são gravadas em `auditoria_logs`.
+- **Auditoria:** operações e acessos sensíveis (`CRIAR_PACIENTE`, `VISUALIZAR_PACIENTE`, `ATUALIZAR_PACIENTE`, `CRIAR_AGENDAMENTO`, `ATUALIZAR_AGENDAMENTO`, `CRIAR_EVOLUCAO`, `VISUALIZAR_EVOLUCAO`, `FINALIZAR_EVOLUCAO`, `RETIFICAR_EVOLUCAO`, `SOLICITAR_REDEFINICAO_SENHA` e `REDEFINIR_SENHA`) são gravados em `auditoria_logs`.
 
 ## Pré-requisitos
 

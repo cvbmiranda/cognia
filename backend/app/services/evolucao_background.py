@@ -21,10 +21,14 @@ def processar_evolucao_em_background(
     factory = session_factory or SessionLocal
     db = factory()
     try:
-        # Busca a evolução que acabou de ser salva com status "Processando"
+        # Só processa se o registro existir e ainda estiver em "Processando"
         evolucao = (
             db.query(models.EvolucaoClinica)
-            .filter(models.EvolucaoClinica.id == evolucao_id)
+            .filter(
+                models.EvolucaoClinica.id == evolucao_id,
+                models.EvolucaoClinica.status_documento
+                == models.StatusDocumento.PROCESSANDO.value,
+            )
             .first()
         )
         if not evolucao:
@@ -38,24 +42,45 @@ def processar_evolucao_em_background(
             modelo=OLLAMA_MODEL,
         )
 
-        # Criptografa o rascunho antes de gravar
-        evolucao.rascunho_ia = security.encrypt_text(rascunho)
-        evolucao.status_documento = "Rascunho"
-        evolucao.modelo_ia = OLLAMA_MODEL
+        # Atualização condicional no banco: nunca sobrescreve se o status saiu de "Processando" (ex: Finalizado)
+        atualizados = (
+            db.query(models.EvolucaoClinica)
+            .filter(
+                models.EvolucaoClinica.id == evolucao_id,
+                models.EvolucaoClinica.status_documento
+                == models.StatusDocumento.PROCESSANDO.value,
+            )
+            .update(
+                {
+                    models.EvolucaoClinica.rascunho_ia: security.encrypt_text(rascunho),
+                    models.EvolucaoClinica.status_documento: models.StatusDocumento.RASCUNHO.value,
+                    models.EvolucaoClinica.modelo_ia: OLLAMA_MODEL,
+                },
+                synchronize_session=False,
+            )
+        )
         db.commit()
+        if not atualizados:
+            logger.info(
+                "Evolução %s não foi atualizada para 'Rascunho' pois já não estava em 'Processando'.",
+                evolucao_id,
+            )
     except Exception:
         # Registra a exceção completa com traceback nos logs do servidor para depuração
         logger.exception("Erro ao processar evolução %s com Ollama", evolucao_id)
-        # Se o Ollama der timeout ou erro, garante rollback e marca como "Erro IA"
+        # Garante rollback e marca como "Erro IA" apenas se ainda estiver em "Processando"
         db.rollback()
-        evolucao = (
-            db.query(models.EvolucaoClinica)
-            .filter(models.EvolucaoClinica.id == evolucao_id)
-            .first()
+        db.query(models.EvolucaoClinica).filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.EvolucaoClinica.status_documento
+            == models.StatusDocumento.PROCESSANDO.value,
+        ).update(
+            {
+                models.EvolucaoClinica.status_documento: models.StatusDocumento.ERRO_IA.value,
+            },
+            synchronize_session=False,
         )
-        if evolucao:
-            evolucao.status_documento = "Erro IA"
-            db.commit()
+        db.commit()
     finally:
         # Fecha a sessão independente para não vazar conexões no pool do Postgres
         db.close()

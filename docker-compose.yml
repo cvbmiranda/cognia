@@ -32,8 +32,8 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql+psycopg://${DB_USER:-cognia}:${DB_PASS:-cognia_dev_password}@db:5432/${DB_NAME:-cognia_db}
-      SECRET_KEY: ${SECRET_KEY:-chave-jwt-desenvolvimento-local-alterar-em-producao}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=}
+      SECRET_KEY: ${SECRET_KEY:?Defina SECRET_KEY no arquivo .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Defina ENCRYPTION_KEY no arquivo .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}

@@ -27,7 +27,7 @@ def _criar_paciente_auxiliar(client, usuario_teste):
     return response.json()["id"]
 
 
-def test_criar_evolucao_com_ia_mockada(client, usuario_teste, monkeypatch):
+def test_criar_evolucao_com_ia_mockada(client, usuario_teste, db_session, monkeypatch):
     paciente_id = _criar_paciente_auxiliar(client, usuario_teste)
 
     # Substitui a chamada real ao Ollama por uma resposta imediata
@@ -61,6 +61,18 @@ def test_criar_evolucao_com_ia_mockada(client, usuario_teste, monkeypatch):
         dados_processados["rascunho_ia"] == "Rascunho clínico gerado pelo mock da IA."
     )
     assert dados_processados["status_documento"] == "Rascunho"
+
+    # Confirma logs de auditoria de criação e visualização da evolução
+    acoes_auditoria = {
+        log.acao
+        for log in db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.registro_id == dados["id"],
+            AuditoriaLog.usuario_id == usuario_teste.id,
+        )
+        .all()
+    }
+    assert {"CRIAR_EVOLUCAO", "VISUALIZAR_EVOLUCAO"}.issubset(acoes_auditoria)
 
 
 def test_criar_evolucao_erro_ia_salva_status_erro(
@@ -577,3 +589,163 @@ def test_listar_retificacoes_evolucao_ordem_cronologica_e_idor(
     # 2. Bloqueio IDOR: tentar listar retificações de evolução de outro usuário retorna 404
     resp_idor = client.get(f"/evolucoes/{ev_alheia.id}/retificacoes")
     assert resp_idor.status_code == 404
+
+
+def test_criar_evolucao_agendamento_outro_usuario_ou_paciente_retorna_404(
+    client, usuario_teste, db_session, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.services.evolucao_background.processar_evolucao_clinica",
+        lambda *args, **kwargs: "Rascunho mockado.",
+    )
+
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dr. Outro Agendamento",
+        email=f"outro_ag_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash_falso",
+        ativo=True,
+    )
+    db_session.add(outro_usuario)
+    db_session.flush()
+
+    meu_paciente_1 = Paciente(
+        usuario_id=usuario_teste.id, nome_completo="Meu Paciente 1", ativo=True
+    )
+    meu_paciente_2 = Paciente(
+        usuario_id=usuario_teste.id, nome_completo="Meu Paciente 2", ativo=True
+    )
+    paciente_outro = Paciente(
+        usuario_id=outro_usuario.id, nome_completo="Paciente Alheio", ativo=True
+    )
+    db_session.add_all([meu_paciente_1, meu_paciente_2, paciente_outro])
+    db_session.flush()
+
+    ag_outro_usuario = Agendamento(
+        paciente_id=paciente_outro.id,
+        usuario_id=outro_usuario.id,
+        data_hora_inicio=datetime(2026, 12, 24, 10, 0, tzinfo=UTC),
+        data_hora_fim=datetime(2026, 12, 24, 11, 0, tzinfo=UTC),
+        status="Agendado",
+    )
+    ag_outro_paciente = Agendamento(
+        paciente_id=meu_paciente_2.id,
+        usuario_id=usuario_teste.id,
+        data_hora_inicio=datetime(2026, 12, 24, 14, 0, tzinfo=UTC),
+        data_hora_fim=datetime(2026, 12, 24, 15, 0, tzinfo=UTC),
+        status="Agendado",
+    )
+    db_session.add_all([ag_outro_usuario, ag_outro_paciente])
+    db_session.flush()
+
+    # 1. Agendamento de outro usuário -> 404
+    resp_outro_user = client.post(
+        "/evolucoes/",
+        json={
+            "paciente_id": str(meu_paciente_1.id),
+            "agendamento_id": str(ag_outro_usuario.id),
+            "anotacoes_brutas": "Tentativa com agendamento alheio.",
+            "formato_documento": "SOAP",
+        },
+    )
+    assert resp_outro_user.status_code == 404
+
+    # 2. Agendamento de outro paciente do mesmo usuário -> 404
+    resp_outro_pac = client.post(
+        "/evolucoes/",
+        json={
+            "paciente_id": str(meu_paciente_1.id),
+            "agendamento_id": str(ag_outro_paciente.id),
+            "anotacoes_brutas": "Tentativa com agendamento de outro paciente.",
+            "formato_documento": "SOAP",
+        },
+    )
+    assert resp_outro_pac.status_code == 404
+
+
+def test_criar_evolucao_formato_invalido_retorna_422(client, usuario_teste):
+    paciente_id = _criar_paciente_auxiliar(client, usuario_teste)
+
+    resp = client.post(
+        "/evolucoes/",
+        json={
+            "paciente_id": paciente_id,
+            "anotacoes_brutas": "Teste formato inválido.",
+            "formato_documento": "FORMATO_INEXISTENTE",
+        },
+    )
+    assert resp.status_code == 422
+    assert "psycopg" not in resp.text.lower()
+    assert "chk_formato_documento" not in resp.text.lower()
+
+
+def test_finalizar_texto_vazio_processando_e_worker_nao_sobrescreve_finalizado(
+    client, usuario_teste, db_session, monkeypatch
+):
+    paciente = Paciente(
+        usuario_id=usuario_teste.id, nome_completo="Paciente Corrida", ativo=True
+    )
+    db_session.add(paciente)
+    db_session.flush()
+
+    ev_processando = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Anotações em processamento"),
+        formato_documento="SOAP",
+        status_documento="Processando",
+    )
+    ev_finalizada = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Anotações fechadas"),
+        texto_final=security.encrypt_text("Documento imutável assinado."),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        finalizado_em=datetime.now(UTC),
+    )
+    db_session.add_all([ev_processando, ev_finalizada])
+    db_session.flush()
+
+    # 1. Finalizar com texto vazio ou só espaços -> 422
+    assert (
+        client.patch(
+            f"/evolucoes/{ev_processando.id}/finalizar",
+            json={"texto_final": ""},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            f"/evolucoes/{ev_processando.id}/finalizar",
+            json={"texto_final": "   "},
+        ).status_code
+        == 422
+    )
+
+    # 2. Finalizar evolução ainda em "Processando" -> 409
+    resp_proc = client.patch(
+        f"/evolucoes/{ev_processando.id}/finalizar",
+        json={"texto_final": "Tentativa durante processamento"},
+    )
+    assert resp_proc.status_code == 409
+
+    # 3. Worker em background NUNCA sobrescreve evolução já "Finalizado" (sucesso ou erro)
+    monkeypatch.setattr(
+        evolucao_background,
+        "processar_evolucao_clinica",
+        lambda **kwargs: "Rascunho tardio que não pode sobrescrever.",
+    )
+    evolucao_background.processar_evolucao_em_background(
+        evolucao_id=ev_finalizada.id,
+        anotacoes_brutas="Anotações fechadas",
+        formato_documento="SOAP",
+    )
+    db_session.expire_all()
+    ev_check = (
+        db_session.query(EvolucaoClinica)
+        .filter(EvolucaoClinica.id == ev_finalizada.id)
+        .first()
+    )
+    assert ev_check is not None
+    assert ev_check.status_documento == "Finalizado"
+    assert security.decrypt_text(ev_check.texto_final) == "Documento imutável assinado."
+    assert ev_check.rascunho_ia is None

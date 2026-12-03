@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime
 
 from app import security
-from app.models import Agendamento, Paciente, Usuario
+from app.models import Agendamento, AuditoriaLog, Paciente, Usuario
 
 
 def test_listar_agendamentos_com_filtros_e_isolamento(
@@ -211,6 +211,18 @@ def test_criar_e_atualizar_agendamento_criptografa_observacoes_e_associa_usuario
         security.decrypt_text(ag_db.observacoes) == "Observação atualizada com sigilo"
     )
 
+    # Confirma logs de auditoria para CRIAR_AGENDAMENTO e ATUALIZAR_AGENDAMENTO
+    acoes_auditoria = {
+        log.acao
+        for log in db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.registro_id == dados_post["id"],
+            AuditoriaLog.usuario_id == usuario_teste.id,
+        )
+        .all()
+    }
+    assert {"CRIAR_AGENDAMENTO", "ATUALIZAR_AGENDAMENTO"}.issubset(acoes_auditoria)
+
     # 4. POST com observacoes=None funciona normalmente sem erro
     resp_sem_obs = client.post(
         "/agendamentos/",
@@ -223,3 +235,49 @@ def test_criar_e_atualizar_agendamento_criptografa_observacoes_e_associa_usuario
     )
     assert resp_sem_obs.status_code == 200
     assert resp_sem_obs.json()["observacoes"] is None
+
+
+def test_criar_agendamento_horario_invalido_e_status_invalido_retorna_422(
+    client, usuario_teste, db_session
+):
+    paciente = Paciente(
+        usuario_id=usuario_teste.id, nome_completo="Paciente Validacao", ativo=True
+    )
+    db_session.add(paciente)
+    db_session.flush()
+
+    # 1. fim < inicio deve retornar 422
+    resp_menor = client.post(
+        "/agendamentos/",
+        json={
+            "paciente_id": str(paciente.id),
+            "data_hora_inicio": "2026-12-23T14:00:00Z",
+            "data_hora_fim": "2026-12-23T13:00:00Z",
+        },
+    )
+    assert resp_menor.status_code == 422
+
+    # 2. fim == inicio deve retornar 422
+    resp_igual = client.post(
+        "/agendamentos/",
+        json={
+            "paciente_id": str(paciente.id),
+            "data_hora_inicio": "2026-12-23T14:00:00Z",
+            "data_hora_fim": "2026-12-23T14:00:00Z",
+        },
+    )
+    assert resp_igual.status_code == 422
+
+    # 3. status fora do Enum deve retornar 422 sem expor erros crus do Postgres
+    resp_status = client.post(
+        "/agendamentos/",
+        json={
+            "paciente_id": str(paciente.id),
+            "data_hora_inicio": "2026-12-23T14:00:00Z",
+            "data_hora_fim": "2026-12-23T15:00:00Z",
+            "status": "StatusInvalido",
+        },
+    )
+    assert resp_status.status_code == 422
+    assert "psycopg" not in resp_status.text.lower()
+    assert "chk_status_agendamento" not in resp_status.text.lower()
