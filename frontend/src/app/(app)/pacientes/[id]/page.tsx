@@ -7,7 +7,6 @@ import {
   AlertCircle,
   ArrowLeft,
   Calendar,
-  FileText,
   Loader2,
   Pencil,
   Phone,
@@ -15,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 
+import { EvolucoesPacienteSection } from "@/components/EvolucoesPacienteSection";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -299,25 +299,8 @@ function PacienteDetalheContent() {
         </Card>
       </div>
 
-      {/* Seção reservada para Evoluções Clínicas */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="size-4 text-muted-foreground" />
-            Evoluções Clínicas
-          </CardTitle>
-          <CardDescription>
-            Histórico cronológico de sessões, rascunhos da IA, assinaturas e
-            retificações.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="rounded-lg border border-dashed bg-muted/30 px-6 py-10 text-center text-sm text-muted-foreground">
-            O módulo completo de evoluções clínicas deste paciente será
-            integrado na próxima etapa.
-          </div>
-        </CardContent>
-      </Card>
+      {/* Evoluções Clínicas do paciente */}
+      <EvolucoesPacienteSection pacienteId={paciente.id} />
 
       {/* Modal Editar Paciente */}
       {modalEditarAberto && (
