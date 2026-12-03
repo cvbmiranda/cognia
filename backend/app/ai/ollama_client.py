@@ -1,7 +1,10 @@
+import os
+
 import requests
 
-# Porta padrão do Ollama rodando localmente
-OLLAMA_URL = "http://127.0.0.1:11434/api/generate"
+# URL base do Ollama (em Docker no Linux, usar http://host.docker.internal:11434)
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA_URL = f"{OLLAMA_BASE_URL}/api/generate"
 
 
 def gerar_texto_ia(prompt: str, modelo: str = "qwen2.5:3b") -> str:
