@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Brain,
   Calendar,
+  LayoutDashboard,
   Loader2,
   LogOut,
   Menu,
@@ -19,6 +20,11 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 
 const navItems = [
+  {
+    href: "/painel",
+    label: "Painel",
+    icon: LayoutDashboard,
+  },
   {
     href: "/pacientes",
     label: "Pacientes",

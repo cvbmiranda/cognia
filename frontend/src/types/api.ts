@@ -90,6 +90,7 @@ export interface Evolucao {
   formato_documento: FormatoDocumento;
   status_documento: StatusDocumento;
   modelo_ia: string | null;
+  taxa_edicao_ia?: number | null;
   created_at: string;
   finalizado_em: string | null;
 }
@@ -112,4 +113,48 @@ export interface EvolucaoReprocessar {
 export interface EvolucaoRetificar {
   texto_final: string;
   motivo?: string | null;
+}
+
+export interface SessaoSemEvolucaoItem {
+  agendamento_id: string;
+  paciente_id: string;
+  paciente_nome: string;
+  data_hora_inicio: string;
+  data_hora_fim: string;
+}
+
+export interface EvolucaoPendenteItem {
+  evolucao_id: string;
+  paciente_id: string;
+  paciente_nome: string;
+  status_documento: StatusDocumento;
+  formato_documento: FormatoDocumento;
+  criado_em: string;
+}
+
+export interface PendenciasResumo {
+  sessoes_sem_evolucao: SessaoSemEvolucaoItem[];
+  evolucoes_pendentes: EvolucaoPendenteItem[];
+}
+
+export interface AgendaResumo {
+  agendado: number;
+  concluido: number;
+  cancelado: number;
+  falta: number;
+  total: number;
+  taxa_comparecimento: number | null;
+}
+
+export interface UsoIAResumo {
+  por_formato: Record<FormatoDocumento, number>;
+  total_evolucoes: number;
+  total_finalizadas: number;
+  media_taxa_edicao_ia: number | null;
+}
+
+export interface RelatorioResumo {
+  pendencias: PendenciasResumo;
+  agenda: AgendaResumo;
+  uso_ia: UsoIAResumo;
 }

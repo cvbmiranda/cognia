@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import database, models
 from app.database import SessionLocal
-from app.routers import agendamentos, auth, evolucoes, pacientes
+from app.routers import agendamentos, auth, evolucoes, pacientes, relatorios
 
 logger = logging.getLogger(__name__)
 
@@ -84,3 +84,4 @@ app.include_router(auth.router)
 app.include_router(pacientes.router)
 app.include_router(agendamentos.router)
 app.include_router(evolucoes.router)
+app.include_router(relatorios.router)

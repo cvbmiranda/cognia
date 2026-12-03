@@ -163,3 +163,48 @@ class EvolucaoReprocessar(BaseModel):
 class EvolucaoRetificar(BaseModel):
     texto_final: str
     motivo: str | None = None
+
+
+# --- RELATÓRIOS E PENDÊNCIAS ---
+class SessaoSemEvolucaoItem(BaseModel):
+    agendamento_id: UUID
+    paciente_id: UUID
+    paciente_nome: str
+    data_hora_inicio: datetime
+    data_hora_fim: datetime
+
+
+class EvolucaoPendenteItem(BaseModel):
+    evolucao_id: UUID
+    paciente_id: UUID
+    paciente_nome: str
+    status_documento: str
+    formato_documento: str
+    criado_em: datetime
+
+
+class PendenciasResumo(BaseModel):
+    sessoes_sem_evolucao: list[SessaoSemEvolucaoItem]
+    evolucoes_pendentes: list[EvolucaoPendenteItem]
+
+
+class AgendaResumo(BaseModel):
+    agendado: int
+    concluido: int
+    cancelado: int
+    falta: int
+    total: int
+    taxa_comparecimento: float | None = None
+
+
+class UsoIAResumo(BaseModel):
+    por_formato: dict[str, int]
+    total_evolucoes: int
+    total_finalizadas: int
+    media_taxa_edicao_ia: float | None = None
+
+
+class RelatorioResumoResponse(BaseModel):
+    pendencias: PendenciasResumo
+    agenda: AgendaResumo
+    uso_ia: UsoIAResumo
