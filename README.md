@@ -83,13 +83,45 @@ docker compose up --build
    - Documentação OpenAPI (Swagger): `http://localhost:8000/docs`
    - Healthcheck: `http://localhost:8000/health`
 
+### Notas para Linux (Ollama e porta 5432)
+
+Em distribuições Linux (como Ubuntu), o serviço `ollama` escuta apenas em `127.0.0.1:11434` por padrão, o que impede o container `backend` de alcançá-lo via `host.docker.internal:11434`. Para liberar o acesso local ao container:
+
+1. Edite o unit file do serviço:
+
+```bash
+sudo systemctl edit ollama.service
+```
+
+2. Adicione o bloco abaixo e salve:
+
+```ini
+[Service]
+Environment="OLLAMA_HOST=0.0.0.0:11434"
+```
+
+3. Recarregue o systemd e reinicie o serviço:
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl restart ollama
+```
+
+- **Firewall (`ufw`):** se o `ufw` estiver ativo, libere a faixa interna do Docker para a porta `11434`:
+
+```bash
+sudo ufw allow from 172.16.0.0/12 to any port 11434 proto tcp
+```
+
+- **Conflito na porta `5432`:** caso já exista outro PostgreSQL em execução no host, defina `DB_PORT=5435` no `.env` da raiz (ou ajuste o mapeamento externo da porta do serviço `db` em `docker-compose.yml`, por exemplo `"5435:5432"`).
+
 ## Como executar localmente em modo desenvolvimento
 
 ### 1. Banco de dados (PostgreSQL)
 
+Na raiz do repositório, suba apenas o serviço de banco de dados do Compose unificado:
+
 ```bash
-cd backend
-docker compose up -d
+docker compose up -d db
 ```
 
 ### 2. Backend (FastAPI)
