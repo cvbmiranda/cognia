@@ -873,3 +873,105 @@ def test_taxa_edicao_ia_na_finalizacao_identico_parcial_e_manual(
     )
     assert resp_manual.status_code == 200
     assert resp_manual.json()["taxa_edicao_ia"] is None
+
+
+def test_exportar_evolucao_pdf_finalizada_com_retificacao_unicode_bloqueios_e_idor(
+    client, usuario_teste, db_session
+):
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dr. Outro PDF",
+        email=f"pdf_outro_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash_falso",
+        ativo=True,
+    )
+    db_session.add(outro_usuario)
+    db_session.flush()
+
+    meu_paciente = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="João Conceição — Acentuação",
+        ativo=True,
+    )
+    paciente_outro = Paciente(
+        usuario_id=outro_usuario.id,
+        nome_completo="Paciente Alheio PDF",
+        ativo=True,
+    )
+    db_session.add_all([meu_paciente, paciente_outro])
+    db_session.flush()
+
+    ev_finalizada = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Nota original"),
+        texto_final=security.encrypt_text(
+            "Sessão clínica — avaliação: á, é, í, ó, ú, ã, õ, ç, â, ê, ô.\n"
+            "Paciente relatou “melhora significativa”… seguiremos acompanhando."
+        ),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        created_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC),
+        finalizado_em=datetime(2026, 12, 1, 10, 45, tzinfo=UTC),
+    )
+    ev_rascunho = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Rascunho"),
+        formato_documento="SOAP",
+        status_documento="Rascunho",
+    )
+    ev_processando = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Processando"),
+        formato_documento="SOAP",
+        status_documento="Processando",
+    )
+    ev_alheia = EvolucaoClinica(
+        paciente_id=paciente_outro.id,
+        anotacoes_brutas=security.encrypt_text("Alheia"),
+        texto_final=security.encrypt_text("Finalizada alheia"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        finalizado_em=datetime(2026, 12, 1, 11, 0, tzinfo=UTC),
+    )
+    db_session.add_all([ev_finalizada, ev_rascunho, ev_processando, ev_alheia])
+    db_session.flush()
+
+    retificacao = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        evolucao_retificada_id=ev_finalizada.id,
+        anotacoes_brutas=security.encrypt_text("Correção de horário — ajuste fino"),
+        texto_final=security.encrypt_text(
+            "Adendo clínico com “aspas curvas” e acentuação completa: coração, pão, ênfase."
+        ),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        created_at=datetime(2026, 12, 2, 9, 0, tzinfo=UTC),
+        finalizado_em=datetime(2026, 12, 2, 9, 0, tzinfo=UTC),
+    )
+    db_session.add(retificacao)
+    db_session.flush()
+
+    # 1. Evolução finalizada com retificação e caracteres especiais -> 200 PDF válido + auditoria
+    resp_ok = client.get(f"/evolucoes/{ev_finalizada.id}/pdf")
+    assert resp_ok.status_code == 200
+    assert resp_ok.headers["content-type"].startswith("application/pdf")
+    assert f"evolucao-{ev_finalizada.id}.pdf" in resp_ok.headers["content-disposition"]
+    assert resp_ok.content.startswith(b"%PDF")
+
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "EXPORTAR_EVOLUCAO_PDF",
+            AuditoriaLog.registro_id == str(ev_finalizada.id),
+            AuditoriaLog.usuario_id == usuario_teste.id,
+        )
+        .first()
+    )
+    assert log is not None
+
+    # 2. Evolução em Rascunho ou Processando -> 409
+    assert client.get(f"/evolucoes/{ev_rascunho.id}/pdf").status_code == 409
+    assert client.get(f"/evolucoes/{ev_processando.id}/pdf").status_code == 409
+
+    # 3. Evolução de outro usuário -> 404 (IDOR)
+    assert client.get(f"/evolucoes/{ev_alheia.id}/pdf").status_code == 404

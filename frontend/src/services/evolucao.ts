@@ -1,4 +1,10 @@
-import { api } from "@/lib/api";
+import {
+  API_URL,
+  ApiError,
+  api,
+  clearStoredToken,
+  getStoredToken,
+} from "@/lib/api";
 import type {
   Evolucao,
   EvolucaoCreate,
@@ -69,5 +75,46 @@ export const evolucaoService = {
 
   listarRetificacoes(evolucaoId: string): Promise<Evolucao[]> {
     return api.get<Evolucao[]>(`/evolucoes/${evolucaoId}/retificacoes`);
+  },
+
+  async baixarPdfEvolucao(evolucaoId: string): Promise<void> {
+    const headers = new Headers();
+    const token = getStoredToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+
+    const response = await fetch(`${API_URL}/evolucoes/${evolucaoId}/pdf`, {
+      method: "GET",
+      headers,
+    });
+
+    if (response.status === 401) {
+      clearStoredToken();
+      throw new ApiError(401, "Sessão expirada. Faça login novamente.");
+    }
+
+    if (!response.ok) {
+      let detail = `Erro ao exportar PDF (${response.status}).`;
+      try {
+        const body = (await response.json()) as { detail?: string };
+        if (typeof body.detail === "string" && body.detail.trim()) {
+          detail = body.detail;
+        }
+      } catch {
+        // Sem JSON no erro
+      }
+      throw new ApiError(response.status, detail);
+    }
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `evolucao-${evolucaoId}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
   },
 };

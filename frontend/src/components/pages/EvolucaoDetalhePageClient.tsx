@@ -12,6 +12,7 @@ import {
   ChevronUp,
   Clock,
   Cpu,
+  Download,
   FileCheck2,
   GitBranch,
   Loader2,
@@ -76,6 +77,7 @@ function EvolucaoDetalheContent() {
   const [confirmarFinalizarAberto, setConfirmarFinalizarAberto] =
     useState(false);
   const [finalizando, setFinalizando] = useState(false);
+  const [exportandoPdf, setExportandoPdf] = useState(false);
 
   // Modal Retificação
   const [modalRetificarAberto, setModalRetificarAberto] = useState(false);
@@ -222,6 +224,23 @@ function EvolucaoDetalheContent() {
     setTextoRetificacao("");
     setErroRetificacao(null);
     setModalRetificarAberto(true);
+  }
+
+  async function handleExportarPdf() {
+    if (!evolucao) return;
+    setErro(null);
+    setExportandoPdf(true);
+    try {
+      await evolucaoService.baixarPdfEvolucao(evolucao.id);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setErro(error.detail);
+      } else {
+        setErro("Não foi possível exportar o PDF. Tente novamente.");
+      }
+    } finally {
+      setExportandoPdf(false);
+    }
   }
 
   async function handleEmitirRetificacao(event: FormEvent<HTMLFormElement>) {
@@ -601,14 +620,30 @@ function EvolucaoDetalheContent() {
                 </CardDescription>
               </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                onClick={abrirModalRetificacao}
-              >
-                <GitBranch className="size-4" />
-                Emitir Retificação
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void handleExportarPdf()}
+                  disabled={exportandoPdf}
+                >
+                  {exportandoPdf ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Download className="size-4" />
+                  )}
+                  {exportandoPdf ? "Exportando..." : "Exportar PDF"}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={abrirModalRetificacao}
+                >
+                  <GitBranch className="size-4" />
+                  Emitir Retificação
+                </Button>
+              </div>
             </CardHeader>
 
             <CardContent className="whitespace-pre-wrap pt-4 text-sm leading-relaxed">

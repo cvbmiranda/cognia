@@ -3,6 +3,7 @@ from difflib import SequenceMatcher
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,6 +12,7 @@ from app.database import get_db
 from app.dependencies import get_current_user, registrar_auditoria
 from app.serializers import serializar_evolucao
 from app.services.evolucao_background import processar_evolucao_em_background
+from app.services.pdf_service import gerar_pdf_evolucao
 
 router = APIRouter(tags=["Evoluções"])
 
@@ -458,3 +460,76 @@ def listar_retificacoes_evolucao(
     )
 
     return [serializar_evolucao(r) for r in retificacoes]
+
+
+@router.get("/evolucoes/{evolucao_id}/pdf")
+def exportar_evolucao_pdf(
+    evolucao_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    resultado = (
+        db.query(models.EvolucaoClinica, models.Paciente)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not resultado:
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
+
+    db_evolucao, db_paciente = resultado
+
+    if db_evolucao.status_documento != models.StatusDocumento.FINALIZADO.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Apenas evoluções finalizadas podem ser exportadas em PDF.",
+        )
+
+    retificacoes_db = (
+        db.query(models.EvolucaoClinica)
+        .filter(models.EvolucaoClinica.evolucao_retificada_id == evolucao_id)
+        .order_by(models.EvolucaoClinica.created_at.asc())
+        .all()
+    )
+
+    retificacoes_payload = [
+        {
+            "emitido_em": retif.finalizado_em or retif.created_at,
+            "motivo": security.decrypt_text(retif.anotacoes_brutas),
+            "texto_final": security.decrypt_text(retif.texto_final) or "",
+        }
+        for retif in retificacoes_db
+    ]
+
+    pdf_bytes = gerar_pdf_evolucao(
+        evolucao_id=db_evolucao.id,
+        profissional_nome=current_user.nome,
+        paciente_nome=db_paciente.nome_completo,
+        formato_documento=db_evolucao.formato_documento,
+        criado_em=db_evolucao.created_at,
+        finalizado_em=db_evolucao.finalizado_em,
+        texto_final=security.decrypt_text(db_evolucao.texto_final) or "",
+        retificacoes=retificacoes_payload,
+    )
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="EXPORTAR_EVOLUCAO_PDF",
+        tabela_afetada="evolucoes_clinicas",
+        registro_id=str(db_evolucao.id),
+    )
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="evolucao-{evolucao_id}.pdf"'
+        },
+    )
