@@ -1,6 +1,20 @@
 from abc import ABC, abstractmethod
 
 
+def _montar_contexto_objetivos(objetivos_terapeuticos: str | None) -> str:
+    if not objetivos_terapeuticos or not objetivos_terapeuticos.strip():
+        return ""
+
+    return (
+        "CONTEXTO SILENCIOSO DE REFERÊNCIA (USO RESTRITO): "
+        "Os objetivos terapêuticos abaixo servem APENAS como referência silenciosa. "
+        "NÃO importe nomes de técnicas, termos ou metas destes objetivos para o texto da sessão "
+        "se eles não aparecerem explicitamente nas Anotações Brutas "
+        '(ex.: se a anotação disser apenas "técnica de respiração", não expanda para "respiração diafragmática").\n'
+        f"Objetivos Terapêuticos do Paciente: {objetivos_terapeuticos.strip()}\n"
+    )
+
+
 class FormatoEvolucaoStrategy(ABC):
     @abstractmethod
     def construir_prompt(
@@ -13,33 +27,28 @@ class SoapStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
         self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
     ) -> str:
-        # Contexto opcional: marcado explicitamente como referência para evitar que o modelo copie como fato da sessão
-        contexto = (
-            f"Contexto de referência (não copie como evento da sessão) - "
-            f"Objetivos Terapêuticos: {objetivos_terapeuticos}\n"
-            if objetivos_terapeuticos
-            else ""
-        )
+        contexto = _montar_contexto_objetivos(objetivos_terapeuticos)
         return f"""
 Você é um assistente clínico especializado em psicologia.
-Organize as anotações brutas da sessão no formato SOAP.
+Organize as anotações brutas da sessão no formato SOAP em português brasileiro.
 
-DEFINIÇÃO DAS SEÇÕES:
-- S (Subjetivo): relatos do paciente, queixas, sentimentos e ações/técnicas feitas fora da sessão (em casa ou no trabalho).
-- O (Objetivo): apenas o que o profissional observou (aparência, humor, comportamento na sala) ou aplicou durante a sessão.
-- A (Avaliação): apenas síntese ou impressão clínica explícita nas anotações. Nunca crie diagnósticos.
-- P (Plano): tarefas combinadas, encaminhamentos e próximos passos explícitos nas anotações.
+DEFINIÇÃO E SEPARAÇÃO ESTRITA DAS SEÇÕES (SEM DUPLICAÇÃO):
+- S (Subjetivo): apenas relatos subjetivos do paciente, queixas, sentimentos, medos e eventos ocorridos fora da sessão. NÃO inclua combinados ou tarefas futuras aqui.
+- O (Objetivo): apenas observações objetivas/comportamentais feitas pelo profissional na sala ou intervenções aplicadas durante a sessão. NÃO repita combinados futuros aqui.
+- A (Avaliação): apenas avaliação ou impressão clínica explicitamente registrada nas anotações. Se não houver avaliação explícita nas anotações, escreva exatamente: "Sem dados registrados nesta sessão."
+- P (Plano): exclusivamente combinados, tarefas de casa, intervenções planejadas, encaminhamentos e próximos passos, sem duplicar informações já registradas em S ou O.
 
 REGRAS ESTRITAS:
-1. NUNCA invente, deduza ou mova ações feitas fora da sessão para dentro da sessão.
-2. Mantenha tom profissional, clínico e direto.
-3. Se não houver dados explícitos para uma letra do SOAP, escreva exatamente: "Sem dados registrados nesta sessão."
-4. Retorne APENAS as linhas S, O, A e P, sem introduções ou explicações.
+1. FIDELIDADE LITERAL E NEGAÇÕES: NUNCA inverta negações, medos ou intenções do paciente (ex.: mantenha exatamente se o paciente temia "travar", sem transformar em "não conseguir travar").
+2. NUNCA invente, deduza, adicione fatos nem expanda nomes de técnicas que não estejam explicitamente escritos nas anotações brutas (ex.: não transforme "técnica de respiração" em "respiração diafragmática").
+3. Mantenha tom profissional, clínico e objetivo, sem repetir o mesmo conteúdo entre seções.
+4. Se não houver dados explícitos para uma letra do SOAP, escreva exatamente: "Sem dados registrados nesta sessão."
+5. Retorne APENAS as linhas S, O, A e P, sem introduções ou explicações.
 
 --- EXEMPLO DE TRANSFORMAÇÃO ---
-Anotações Brutas: "Paciente chegou tenso hoje. Relatou que caminhou duas vezes na semana para aliviar o estresse e discutiu com o chefe na terça. Combinamos manter o registro de gatilhos até a próxima semana."
+Anotações Brutas: "Paciente chegou tenso hoje. Relatou medo de travar na apresentação do trabalho e disse que usou técnica de respiração em casa. Combinamos manter o registro de gatilhos até a próxima semana."
 Resposta Esperada:
-S: Paciente relata ter caminhado duas vezes na semana para aliviar o estresse e menciona discussão com o chefe na terça-feira.
+S: Paciente relata medo de travar na apresentação do trabalho e menciona ter utilizado técnica de respiração em casa.
 O: Paciente apresentou-se tenso durante a sessão.
 A: Sem dados registrados nesta sessão.
 P: Manter o registro de gatilhos até a próxima sessão.
@@ -57,28 +66,29 @@ class DapStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
         self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
     ) -> str:
-        contexto = (
-            f"Contexto de referência (não copie como evento da sessão) - "
-            f"Objetivos Terapêuticos: {objetivos_terapeuticos}\n"
-            if objetivos_terapeuticos
-            else ""
-        )
+        contexto = _montar_contexto_objetivos(objetivos_terapeuticos)
         return f"""
 Você é um assistente clínico especializado em psicologia.
-Organize as anotações brutas da sessão no formato DAP (Dados, Avaliação, Plano).
+Organize as anotações brutas da sessão no formato DAP (Dados, Avaliação, Plano) em português brasileiro.
+
+DEFINIÇÃO E SEPARAÇÃO ESTRITA DAS SEÇÕES (SEM DUPLICAÇÃO):
+- D (Dados): apenas fatos observados, estado emocional e relato do paciente na sessão. NÃO inclua combinados, tarefas de casa ou condutas futuras aqui.
+- A (Avaliação): apenas avaliação ou impressão clínica explicitamente registrada nas anotações. Se não houver avaliação explícita nas anotações, escreva exatamente: "Sem dados registrados nesta sessão."
+- P (Plano): apenas combinados, tarefas de casa, intervenções planejadas e próximos passos, sem repetir o que já foi escrito em D.
 
 REGRAS ESTRITAS:
-1. NUNCA invente, deduza ou adicione fatos que não estejam nas anotações brutas originais.
-2. Mantenha tom profissional e clínico, separando claramente o que o paciente relatou do que ocorreu na sessão.
-3. Se não houver dados explícitos para uma letra do DAP, escreva exatamente: "Sem dados registrados nesta sessão."
-4. Retorne APENAS as linhas D, A e P, sem introduções ou avisos.
+1. FIDELIDADE LITERAL E NEGAÇÕES: NUNCA inverta negações, medos ou intenções do paciente (ex.: mantenha exatamente se o paciente temia "travar", sem transformar em "não conseguir travar").
+2. NUNCA invente, deduza, adicione fatos nem expanda nomes de técnicas que não estejam explicitamente escritos nas anotações brutas (ex.: não transforme "técnica de respiração" em "respiração diafragmática").
+3. Mantenha tom profissional e clínico, sem duplicar informações entre D, A e P.
+4. Se não houver dados explícitos para uma letra do DAP, escreva exatamente: "Sem dados registrados nesta sessão."
+5. Retorne APENAS as linhas D, A e P, sem introduções ou avisos.
 
 --- EXEMPLO DE TRANSFORMAÇÃO ---
-Anotações Brutas: "Paciente chegou irritado com a família. Trabalhamos regulação emocional. Marquei retorno para quarta."
+Anotações Brutas: "Paciente chegou irritado com a família e disse ter medo de travar nas conversas. Trabalhamos técnica de respiração na sessão. Combinamos praticar o registro de pensamentos em casa e marquei retorno para quarta."
 Resposta Esperada:
-D: Paciente apresentou-se irritado ao relatar conflitos familiares. Realizada intervenção focada em regulação emocional durante a sessão.
+D: Paciente apresentou-se irritado ao relatar conflitos familiares e medo de travar nas conversas. Realizada técnica de respiração durante a sessão.
 A: Sem dados registrados nesta sessão.
-P: Agendado retorno para a próxima quarta-feira.
+P: Praticar o registro de pensamentos em casa; retorno agendado para a próxima quarta-feira.
 --- FIM DO EXEMPLO ---
 
 {contexto}
@@ -93,16 +103,18 @@ class LivreStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
         self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
     ) -> str:
-        # Estratégia livre: apenas melhora redação e clareza sem reestruturar em tópicos
+        contexto = _montar_contexto_objetivos(objetivos_terapeuticos)
         return f"""
 Você é um assistente clínico especializado em psicologia.
-Melhore a coesão, gramática e clareza das anotações brutas da sessão, transformando-as em um texto corrido.
+Reescreva as anotações brutas da sessão em um texto corrido clínico, objetivo e coeso em português brasileiro.
 
 REGRAS ESTRITAS:
-1. NÃO invente ou adicione fatos novos em hipótese alguma.
-2. Não altere o sentido original das frases.
-3. Retorne APENAS o texto revisado, sem introduções.
+1. FIDELIDADE LITERAL E NEGAÇÕES: NUNCA inverta negações, medos ou intenções do paciente (ex.: mantenha exatamente se o paciente temia "travar", sem transformar em "não conseguir travar").
+2. NÃO invente, deduza ou adicione fatos nem técnicas que não estejam explicitamente mencionados nas anotações brutas (ex.: não expanda "técnica de respiração" para "respiração diafragmática").
+3. Não repita informações desnecessariamente e preserve o sentido original de todas as frases.
+4. Retorne APENAS o texto revisado em português brasileiro, sem introduções ou avisos.
 
+{contexto}
 Anotações Brutas da Sessão:
 {anotacoes_brutas}
 """
