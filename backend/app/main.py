@@ -215,6 +215,69 @@ def obter_paciente(
     return _serializar_paciente(db_paciente)
 
 
+@app.patch(
+    "/pacientes/{paciente_id}",
+    response_model=schemas.PacienteResponse,
+    tags=["Pacientes"],
+)
+def atualizar_paciente(
+    paciente_id: UUID,
+    dados: schemas.PacienteUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Garante que o paciente existe e pertence ao psicólogo logado (evita IDOR)
+    db_paciente = (
+        db.query(models.Paciente)
+        .filter(
+            models.Paciente.id == paciente_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_paciente:
+        raise HTTPException(
+            status_code=404, detail="Paciente não encontrado ou acesso negado."
+        )
+
+    # Pega apenas os campos realmente enviados no JSON da requisição
+    campos = dados.model_dump(exclude_unset=True)
+
+    # Impede limpar campos obrigatórios (NOT NULL no banco)
+    if "nome_completo" in campos and (
+        not campos["nome_completo"] or not campos["nome_completo"].strip()
+    ):
+        raise HTTPException(
+            status_code=422, detail="O campo nome_completo não pode ser vazio."
+        )
+
+    if "ativo" in campos and campos["ativo"] is None:
+        raise HTTPException(status_code=422, detail="O campo ativo não pode ser nulo.")
+
+    # Criptografa apenas os campos clínicos que vieram na requisição
+    for campo_sensivel in ("queixa_principal", "objetivos_terapeuticos"):
+        if campo_sensivel in campos:
+            campos[campo_sensivel] = security.encrypt_text(campos[campo_sensivel])
+
+    for chave, valor in campos.items():
+        setattr(db_paciente, chave, valor)
+
+    db.commit()
+    db.refresh(db_paciente)
+
+    # Registra na auditoria quem editou ou inativou o paciente
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="ATUALIZAR_PACIENTE",
+        tabela_afetada="pacientes",
+        registro_id=str(db_paciente.id),
+    )
+
+    return _serializar_paciente(db_paciente)
+
+
 @app.get(
     "/pacientes/{paciente_id}/evolucoes",
     response_model=list[schemas.EvolucaoResponse],
@@ -346,6 +409,68 @@ def listar_agendamentos(
         .limit(limit)
         .all()
     )
+
+
+@app.patch(
+    "/agendamentos/{agendamento_id}",
+    response_model=schemas.AgendamentoResponse,
+    tags=["Agendamentos"],
+)
+def atualizar_agendamento(
+    agendamento_id: UUID,
+    dados: schemas.AgendamentoUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Garante que o agendamento pertence à agenda do usuário logado
+    db_agendamento = (
+        db.query(models.Agendamento)
+        .filter(
+            models.Agendamento.id == agendamento_id,
+            models.Agendamento.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_agendamento:
+        raise HTTPException(
+            status_code=404, detail="Agendamento não encontrado ou acesso negado."
+        )
+
+    campos = dados.model_dump(exclude_unset=True)
+
+    # Impede enviar null nos campos obrigatórios da tabela agendamentos
+    for obrigatorio in ("data_hora_inicio", "data_hora_fim", "status"):
+        if obrigatorio in campos and campos[obrigatorio] is None:
+            raise HTTPException(
+                status_code=422, detail=f"O campo {obrigatorio} não pode ser nulo."
+            )
+
+    # Valida a janela de horário combinando o valor novo com o já salvo no banco
+    novo_inicio = campos.get("data_hora_inicio", db_agendamento.data_hora_inicio)
+    novo_fim = campos.get("data_hora_fim", db_agendamento.data_hora_fim)
+    if novo_fim <= novo_inicio:
+        raise HTTPException(
+            status_code=422,
+            detail="data_hora_fim deve ser posterior a data_hora_inicio.",
+        )
+
+    # Converte o Enum para a string exata exigida pela CheckConstraint do Postgres
+    if "status" in campos:
+        campos["status"] = campos["status"].value
+
+    for chave, valor in campos.items():
+        setattr(db_agendamento, chave, valor)
+
+    try:
+        db.commit()
+        db.refresh(db_agendamento)
+        return db_agendamento
+    except IntegrityError as e:
+        db.rollback()
+        if "chk_horario_conflito" in str(e.orig):
+            raise HTTPException(status_code=409, detail="Conflito de horário.")
+        raise HTTPException(status_code=400, detail=f"Erro no banco: {e.orig!s}")
 
 
 def processar_evolucao_em_background(

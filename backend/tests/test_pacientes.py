@@ -138,3 +138,76 @@ def test_obter_paciente_por_id_e_bloqueio_idor(client, usuario_teste, db_session
     # Tentar acessar paciente de outro usuário retorna 404 (proteção contra IDOR)
     resp_negado = client.get(f"/pacientes/{paciente_alheio.id}")
     assert resp_negado.status_code == 404
+
+
+def test_atualizar_paciente_parcial_criptografa_e_registra_auditoria(
+    client, usuario_teste, db_session
+):
+    paciente = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="Fernanda Original",
+        telefone="61988880000",
+        queixa_principal=security.encrypt_text("Queixa inicial"),
+        objetivos_terapeuticos=security.encrypt_text("Objetivo inicial"),
+        ativo=True,
+    )
+    db_session.add(paciente)
+    db_session.flush()
+
+    # Atualiza só telefone, queixa_principal e inativa o paciente (sem mexer em nome/objetivos)
+    resp = client.patch(
+        f"/pacientes/{paciente.id}",
+        json={
+            "telefone": "61977771111",
+            "queixa_principal": "Queixa atualizada",
+            "ativo": False,
+        },
+    )
+
+    assert resp.status_code == 200
+    dados = resp.json()
+    assert dados["nome_completo"] == "Fernanda Original"
+    assert dados["telefone"] == "61977771111"
+    assert dados["queixa_principal"] == "Queixa atualizada"
+    assert dados["objetivos_terapeuticos"] == "Objetivo inicial"
+    assert dados["ativo"] is False
+
+    # Confirma no banco que a nova queixa foi salva criptografada e o log foi gravado
+    db_session.refresh(paciente)
+    assert paciente.queixa_principal != "Queixa atualizada"
+    assert security.decrypt_text(paciente.queixa_principal) == "Queixa atualizada"
+
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "ATUALIZAR_PACIENTE",
+            AuditoriaLog.registro_id == str(paciente.id),
+        )
+        .first()
+    )
+    assert log is not None
+
+
+def test_atualizar_paciente_de_outro_usuario_retorna_404(client, db_session):
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dr. Outro",
+        email=f"outro_patch_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash_falso",
+        ativo=True,
+    )
+    db_session.add(outro_usuario)
+    db_session.flush()
+
+    paciente_alheio = Paciente(
+        usuario_id=outro_usuario.id,
+        nome_completo="Paciente Protegido",
+        ativo=True,
+    )
+    db_session.add(paciente_alheio)
+    db_session.flush()
+
+    resp = client.patch(
+        f"/pacientes/{paciente_alheio.id}", json={"telefone": "61900000000"}
+    )
+    assert resp.status_code == 404

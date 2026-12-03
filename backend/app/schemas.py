@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
+from .models import StatusAgendamento
+
 
 # --- USUÁRIOS ---
 class UsuarioBase(BaseModel):
@@ -44,6 +46,14 @@ class PacienteResponse(PacienteBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PacienteUpdate(BaseModel):
+    nome_completo: str | None = None
+    telefone: str | None = None
+    queixa_principal: str | None = None
+    objetivos_terapeuticos: str | None = None
+    ativo: bool | None = None
+
+
 # --- AGENDAMENTOS ---
 
 
@@ -64,6 +74,13 @@ class AgendamentoResponse(AgendamentoBase):
     id: UUID
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AgendamentoUpdate(BaseModel):
+    data_hora_inicio: datetime | None = None
+    data_hora_fim: datetime | None = None
+    status: StatusAgendamento | None = None
+    observacoes: str | None = None
 
 
 # --- EVOLUÇÕES CLÍNICAS ---

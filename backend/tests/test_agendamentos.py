@@ -85,3 +85,73 @@ def test_listar_agendamentos_com_filtros_e_isolamento(
     resp_vazio = client.get("/agendamentos/", params={"status": "Cancelado"})
     assert resp_vazio.status_code == 200
     assert resp_vazio.json() == []
+
+
+def test_atualizar_agendamento_status_horario_validacoes_e_idor(
+    client, usuario_teste, db_session
+):
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dra. Outra Agenda",
+        email=f"agenda_patch_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash_falso",
+        ativo=True,
+    )
+    db_session.add(outro_usuario)
+    db_session.flush()
+
+    meu_paciente = Paciente(
+        usuario_id=usuario_teste.id, nome_completo="Paciente Agenda", ativo=True
+    )
+    paciente_outro = Paciente(
+        usuario_id=outro_usuario.id, nome_completo="Paciente Alheio", ativo=True
+    )
+    db_session.add_all([meu_paciente, paciente_outro])
+    db_session.flush()
+
+    meu_agendamento = Agendamento(
+        paciente_id=meu_paciente.id,
+        usuario_id=usuario_teste.id,
+        data_hora_inicio=datetime(2026, 12, 15, 14, 0, tzinfo=UTC),
+        data_hora_fim=datetime(2026, 12, 15, 15, 0, tzinfo=UTC),
+        status="Agendado",
+    )
+    agendamento_alheio = Agendamento(
+        paciente_id=paciente_outro.id,
+        usuario_id=outro_usuario.id,
+        data_hora_inicio=datetime(2026, 12, 15, 16, 0, tzinfo=UTC),
+        data_hora_fim=datetime(2026, 12, 15, 17, 0, tzinfo=UTC),
+        status="Agendado",
+    )
+    db_session.add_all([meu_agendamento, agendamento_alheio])
+    db_session.flush()
+
+    # 1. Atualização válida de status e observações
+    resp_ok = client.patch(
+        f"/agendamentos/{meu_agendamento.id}",
+        json={"status": "Concluido", "observacoes": "Sessão realizada no horário"},
+    )
+    assert resp_ok.status_code == 200
+    assert resp_ok.json()["status"] == "Concluido"
+    assert resp_ok.json()["observacoes"] == "Sessão realizada no horário"
+
+    # 2. Status fora do Enum deve ser barrado pelo Pydantic com 422
+    resp_status_invalido = client.patch(
+        f"/agendamentos/{meu_agendamento.id}",
+        json={"status": "RemarcadoInvalido"},
+    )
+    assert resp_status_invalido.status_code == 422
+
+    # 3. Horário final menor ou igual ao inicial deve retornar 422
+    resp_horario_invalido = client.patch(
+        f"/agendamentos/{meu_agendamento.id}",
+        json={"data_hora_fim": "2026-12-15T13:00:00Z"},
+    )
+    assert resp_horario_invalido.status_code == 422
+
+    # 4. Tentar alterar agendamento de outro usuário retorna 404 (IDOR)
+    resp_idor = client.patch(
+        f"/agendamentos/{agendamento_alheio.id}",
+        json={"status": "Cancelado"},
+    )
+    assert resp_idor.status_code == 404
