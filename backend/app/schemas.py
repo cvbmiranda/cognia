@@ -137,6 +137,7 @@ class EvolucaoResponse(BaseModel):
     formato_documento: str
     status_documento: str
     modelo_ia: str | None
+    taxa_edicao_ia: float | None = None
 
     created_at: datetime
     finalizado_em: datetime | None

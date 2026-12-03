@@ -31,6 +31,7 @@ def serializar_evolucao(db_evolucao: models.EvolucaoClinica) -> dict:
         "formato_documento": db_evolucao.formato_documento,
         "status_documento": db_evolucao.status_documento,
         "modelo_ia": db_evolucao.modelo_ia,
+        "taxa_edicao_ia": db_evolucao.taxa_edicao_ia,
         "created_at": db_evolucao.created_at,
         "finalizado_em": db_evolucao.finalizado_em,
     }

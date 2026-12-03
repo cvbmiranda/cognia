@@ -802,3 +802,74 @@ def test_obter_evolucao_processando_nao_polui_auditoria(
         .first()
     )
     assert log_fin is not None
+
+
+def test_taxa_edicao_ia_na_finalizacao_identico_parcial_e_manual(
+    client, usuario_teste, db_session
+):
+    paciente = Paciente(
+        usuario_id=usuario_teste.id, nome_completo="Paciente Metrica IA", ativo=True
+    )
+    db_session.add(paciente)
+    db_session.flush()
+
+    rascunho_base = (
+        "S: Paciente relatou melhora no sono durante a semana.\n"
+        "O: Apresentou-se calmo durante a sessão.\n"
+        "A: Sem dados registrados nesta sessão.\n"
+        "P: Manter rotina de higiene do sono."
+    )
+
+    ev_identica = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Anotações 1"),
+        rascunho_ia=security.encrypt_text(rascunho_base),
+        formato_documento="SOAP",
+        status_documento="Rascunho",
+    )
+    ev_parcial = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Anotações 2"),
+        rascunho_ia=security.encrypt_text(rascunho_base),
+        formato_documento="SOAP",
+        status_documento="Rascunho",
+    )
+    ev_manual = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Anotações 3"),
+        rascunho_ia=None,
+        formato_documento="SOAP",
+        status_documento="Erro IA",
+    )
+    db_session.add_all([ev_identica, ev_parcial, ev_manual])
+    db_session.flush()
+
+    # 1. Texto idêntico ao rascunho_ia -> taxa_edicao_ia == 0.0
+    resp_identica = client.patch(
+        f"/evolucoes/{ev_identica.id}/finalizar",
+        json={"texto_final": f"  {rascunho_base}  "},
+    )
+    assert resp_identica.status_code == 200
+    assert resp_identica.json()["taxa_edicao_ia"] == 0.0
+
+    # 2. Edição parcial do rascunho -> 0.0 < taxa_edicao_ia < 100.0
+    texto_editado = rascunho_base.replace(
+        "Manter rotina de higiene do sono.",
+        "Iniciar registro diário de sono e retornar na próxima semana.",
+    )
+    resp_parcial = client.patch(
+        f"/evolucoes/{ev_parcial.id}/finalizar",
+        json={"texto_final": texto_editado},
+    )
+    assert resp_parcial.status_code == 200
+    taxa_parcial = resp_parcial.json()["taxa_edicao_ia"]
+    assert taxa_parcial is not None
+    assert 0.0 < taxa_parcial < 100.0
+
+    # 3. Finalização manual sem rascunho_ia (ex.: após Erro IA) -> taxa_edicao_ia is None
+    resp_manual = client.patch(
+        f"/evolucoes/{ev_manual.id}/finalizar",
+        json={"texto_final": "Evolução redigida manualmente pelo profissional."},
+    )
+    assert resp_manual.status_code == 200
+    assert resp_manual.json()["taxa_edicao_ia"] is None

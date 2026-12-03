@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
@@ -12,6 +13,18 @@ from app.serializers import serializar_evolucao
 from app.services.evolucao_background import processar_evolucao_em_background
 
 router = APIRouter(tags=["Evoluções"])
+
+
+def calcular_taxa_edicao_ia(rascunho_ia: str | None, texto_final: str) -> float | None:
+    """Calcula percentual de edição (0.0 = sem alteração, 100.0 = totalmente reescrito)."""
+    if not rascunho_ia or not rascunho_ia.strip():
+        return None
+
+    rascunho_norm = rascunho_ia.strip()
+    final_norm = texto_final.strip()
+    ratio = SequenceMatcher(None, rascunho_norm, final_norm).ratio()
+    taxa = round((1.0 - ratio) * 100.0, 2)
+    return max(0.0, min(100.0, taxa))
 
 
 @router.get(
@@ -245,6 +258,13 @@ def finalizar_evolucao(
             status_code=status.HTTP_409_CONFLICT,
             detail="Não é possível finalizar enquanto a evolução está sendo processada pela IA.",
         )
+
+    # Calcula taxa de edição comparando o rascunho da IA (se houver) com o texto final
+    rascunho_claro = security.decrypt_text(db_evolucao.rascunho_ia)
+    db_evolucao.taxa_edicao_ia = calcular_taxa_edicao_ia(
+        rascunho_ia=rascunho_claro,
+        texto_final=dados.texto_final,
+    )
 
     # Criptografa a edição final
     texto_final_cripto = security.encrypt_text(dados.texto_final)

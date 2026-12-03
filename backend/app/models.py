@@ -6,6 +6,7 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     String,
@@ -122,6 +123,7 @@ class EvolucaoClinica(Base):
         String, nullable=False, default=StatusDocumento.RASCUNHO.value
     )
     modelo_ia = Column(String, nullable=True)
+    taxa_edicao_ia = Column(Float, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     finalizado_em = Column(DateTime(timezone=True), nullable=True)
