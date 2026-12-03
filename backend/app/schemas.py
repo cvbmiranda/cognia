@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from .models import FormatoDocumento, StatusAgendamento
 
@@ -22,6 +22,15 @@ class UsuarioResponse(UsuarioBase):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EsqueciSenhaRequest(BaseModel):
+    email: EmailStr
+
+
+class RedefinirSenhaRequest(BaseModel):
+    token: str
+    nova_senha: str = Field(..., min_length=6)
 
 
 # --- PACIENTES ---

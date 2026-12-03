@@ -1,12 +1,28 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
-from app.security import create_access_token, get_password_hash, verify_password
+from app.dependencies import registrar_auditoria
+from app.security import (
+    create_access_token,
+    create_password_reset_token,
+    get_password_hash,
+    validar_fingerprint_senha,
+    verify_password,
+    verify_password_reset_token,
+)
+from app.services.email_service import enviar_email_redefinicao_senha
 
 router = APIRouter(tags=["Autenticação"])
+
+MENSAGEM_ESQUECI_SENHA = (
+    "Se o e-mail estiver cadastrado, você receberá as instruções "
+    "para redefinir sua senha."
+)
 
 
 @router.post("/usuarios/", response_model=schemas.UsuarioResponse, status_code=201)
@@ -45,3 +61,90 @@ def login(
 
     access_token = create_access_token(data={"sub": str(user.id)})
     return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/esqueci-senha", status_code=status.HTTP_200_OK)
+def esqueci_senha(
+    dados: schemas.EsqueciSenhaRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    # Busca usuário ativo pelo e-mail, mas devolve sempre a mesma resposta (anti-enumeração)
+    user = (
+        db.query(models.Usuario)
+        .filter(
+            models.Usuario.email == dados.email,
+            models.Usuario.ativo.is_(True),
+        )
+        .first()
+    )
+
+    if user:
+        token = create_password_reset_token(
+            usuario_id=str(user.id),
+            senha_hash=user.senha_hash,
+        )
+        background_tasks.add_task(
+            enviar_email_redefinicao_senha,
+            user.email,
+            user.nome,
+            token,
+        )
+        registrar_auditoria(
+            db=db,
+            usuario_id=str(user.id),
+            acao="SOLICITAR_REDEFINICAO_SENHA",
+            tabela_afetada="usuarios",
+            registro_id=str(user.id),
+        )
+
+    return {"message": MENSAGEM_ESQUECI_SENHA}
+
+
+@router.post("/redefinir-senha", status_code=status.HTTP_200_OK)
+def redefinir_senha(
+    dados: schemas.RedefinirSenhaRequest,
+    db: Session = Depends(get_db),
+):
+    payload = verify_password_reset_token(dados.token)
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Token inválido ou expirado.",
+        )
+
+    try:
+        usuario_id = UUID(str(payload["sub"]))
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Token inválido ou expirado.",
+        )
+
+    user = (
+        db.query(models.Usuario)
+        .filter(
+            models.Usuario.id == usuario_id,
+            models.Usuario.ativo.is_(True),
+        )
+        .first()
+    )
+
+    if not user or not validar_fingerprint_senha(str(payload["fp"]), user.senha_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Token inválido ou expirado.",
+        )
+
+    user.senha_hash = get_password_hash(dados.nova_senha)
+    db.commit()
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(user.id),
+        acao="REDEFINIR_SENHA",
+        tabela_afetada="usuarios",
+        registro_id=str(user.id),
+    )
+
+    return {"message": "Senha redefinida com sucesso."}

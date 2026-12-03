@@ -1,7 +1,8 @@
 import uuid
+from datetime import timedelta
 
 from app import security
-from app.models import Paciente, Usuario
+from app.models import AuditoriaLog, Paciente, Usuario
 
 
 def test_rota_protegida_sem_token_retorna_401(client_sem_auth):
@@ -195,3 +196,141 @@ def test_isolamento_usuario_nao_acessa_dados_de_outro(
         headers=headers_b,
     )
     assert resp_invasao_finalizar.status_code in (403, 404)
+
+
+def test_esqueci_senha_anti_enumeracao_retorna_200_igual(
+    client_sem_auth, db_session, monkeypatch
+):
+    envios = []
+    monkeypatch.setattr(
+        "app.routers.auth.enviar_email_redefinicao_senha",
+        lambda email, nome, token: envios.append((email, nome, token)),
+    )
+
+    email_existente = f"reset_{uuid.uuid4().hex[:8]}@cognia.com"
+    usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dra. Reset",
+        email=email_existente,
+        senha_hash=security.get_password_hash("SenhaAntiga123!"),
+        ativo=True,
+    )
+    db_session.add(usuario)
+    db_session.flush()
+
+    resp_existente = client_sem_auth.post(
+        "/esqueci-senha", json={"email": email_existente}
+    )
+    resp_inexistente = client_sem_auth.post(
+        "/esqueci-senha",
+        json={"email": f"naoexiste_{uuid.uuid4().hex[:8]}@cognia.com"},
+    )
+
+    assert resp_existente.status_code == 200
+    assert resp_inexistente.status_code == 200
+    assert resp_existente.json() == resp_inexistente.json()
+    assert len(envios) == 1
+    assert envios[0][0] == email_existente
+
+    # Confirma log de auditoria para a solicitação do usuário existente
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "SOLICITAR_REDEFINICAO_SENHA",
+            AuditoriaLog.registro_id == str(usuario.id),
+        )
+        .first()
+    )
+    assert log is not None
+
+
+def test_redefinir_senha_fluxo_completo_uso_unico_e_auditoria(
+    client_sem_auth, db_session
+):
+    email = f"fluxo_reset_{uuid.uuid4().hex[:8]}@cognia.com"
+    senha_antiga = "SenhaAntiga123!"
+    senha_nova = "NovaSenhaForte456!"
+
+    usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dr. Fluxo Reset",
+        email=email,
+        senha_hash=security.get_password_hash(senha_antiga),
+        ativo=True,
+    )
+    db_session.add(usuario)
+    db_session.flush()
+
+    token = security.create_password_reset_token(
+        usuario_id=str(usuario.id),
+        senha_hash=usuario.senha_hash,
+    )
+
+    # 1. Redefinição válida
+    resp_reset = client_sem_auth.post(
+        "/redefinir-senha",
+        json={"token": token, "nova_senha": senha_nova},
+    )
+    assert resp_reset.status_code == 200
+
+    # 2. Login funciona com a nova senha e falha com a antiga
+    resp_login_nova = client_sem_auth.post(
+        "/login", data={"username": email, "password": senha_nova}
+    )
+    assert resp_login_nova.status_code == 200
+
+    resp_login_antiga = client_sem_auth.post(
+        "/login", data={"username": email, "password": senha_antiga}
+    )
+    assert resp_login_antiga.status_code == 401
+
+    # 3. Reutilizar o mesmo token deve falhar com 400 (uso único via fingerprint do hash)
+    resp_reuso = client_sem_auth.post(
+        "/redefinir-senha",
+        json={"token": token, "nova_senha": "OutraSenha789!"},
+    )
+    assert resp_reuso.status_code == 400
+
+    # 4. Log de auditoria da redefinição foi gravado
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "REDEFINIR_SENHA",
+            AuditoriaLog.registro_id == str(usuario.id),
+        )
+        .first()
+    )
+    assert log is not None
+
+
+def test_redefinir_senha_token_invalido_ou_expirado_retorna_400(
+    client_sem_auth, db_session
+):
+    usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dra. Token Expirado",
+        email=f"expirado_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash=security.get_password_hash("SenhaInicial123!"),
+        ativo=True,
+    )
+    db_session.add(usuario)
+    db_session.flush()
+
+    # Token malformado
+    resp_invalido = client_sem_auth.post(
+        "/redefinir-senha",
+        json={"token": "token_invalido_qualquer", "nova_senha": "NovaSenha123!"},
+    )
+    assert resp_invalido.status_code == 400
+
+    # Token JWT expirado
+    token_expirado = security.create_password_reset_token(
+        usuario_id=str(usuario.id),
+        senha_hash=usuario.senha_hash,
+        expires_delta=timedelta(minutes=-1),
+    )
+    resp_expirado = client_sem_auth.post(
+        "/redefinir-senha",
+        json={"token": token_expirado, "nova_senha": "NovaSenha123!"},
+    )
+    assert resp_expirado.status_code == 400
