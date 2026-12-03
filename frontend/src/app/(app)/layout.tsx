@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Brain, Calendar, LogOut, Menu, Users, X } from "lucide-react";
+import { Brain, Calendar, Loader2, LogOut, Menu, Users, X } from "lucide-react";
 import { cn } from "cn";
 
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -23,7 +23,7 @@ const navItems = [
   },
 ];
 
-export default function AppLayout({ children }: { children: ReactNode }) {
+function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -134,5 +134,22 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </div>
     </ProtectedRoute>
+  );
+}
+
+export default function AppLayout({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-muted/30">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />
+            <span>Carregando...</span>
+          </div>
+        </div>
+      }
+    >
+      <AppShell>{children}</AppShell>
+    </Suspense>
   );
 }
