@@ -487,3 +487,93 @@ def test_retificar_evolucao_finalizada_preserva_original_e_audita(
         ).status_code
         == 404
     )
+
+
+def test_listar_retificacoes_evolucao_ordem_cronologica_e_idor(
+    client, usuario_teste, db_session
+):
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dra. Retif Lista Alheia",
+        email=f"retif_lista_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash_falso",
+        ativo=True,
+    )
+    db_session.add(outro_usuario)
+    db_session.flush()
+
+    meu_paciente = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="Paciente Lista Retificacoes",
+        ativo=True,
+    )
+    paciente_outro = Paciente(
+        usuario_id=outro_usuario.id,
+        nome_completo="Paciente Alheio Retif",
+        ativo=True,
+    )
+    db_session.add_all([meu_paciente, paciente_outro])
+    db_session.flush()
+
+    ev_original = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Sessão original"),
+        texto_final=security.encrypt_text("Texto original"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        created_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC),
+        finalizado_em=datetime(2026, 12, 1, 10, 30, tzinfo=UTC),
+    )
+    ev_alheia = EvolucaoClinica(
+        paciente_id=paciente_outro.id,
+        anotacoes_brutas=security.encrypt_text("Sessão alheia"),
+        texto_final=security.encrypt_text("Texto alheio"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        finalizado_em=datetime(2026, 12, 1, 11, 0, tzinfo=UTC),
+    )
+    db_session.add_all([ev_original, ev_alheia])
+    db_session.flush()
+
+    # Insere duas retificações fora de ordem para validar ordenação cronológica ascendente
+    retif_2 = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        evolucao_retificada_id=ev_original.id,
+        anotacoes_brutas=security.encrypt_text("Segunda correção"),
+        texto_final=security.encrypt_text("Texto retificado 2"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        created_at=datetime(2026, 12, 3, 15, 0, tzinfo=UTC),
+        finalizado_em=datetime(2026, 12, 3, 15, 0, tzinfo=UTC),
+    )
+    retif_1 = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        evolucao_retificada_id=ev_original.id,
+        anotacoes_brutas=security.encrypt_text("Primeira correção"),
+        texto_final=security.encrypt_text("Texto retificado 1"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        created_at=datetime(2026, 12, 2, 12, 0, tzinfo=UTC),
+        finalizado_em=datetime(2026, 12, 2, 12, 0, tzinfo=UTC),
+    )
+    db_session.add_all([retif_2, retif_1])
+    db_session.flush()
+
+    # 1. Retorna retificações descriptografadas em ordem cronológica ascendente
+    resp = client.get(f"/evolucoes/{ev_original.id}/retificacoes")
+    assert resp.status_code == 200
+    dados = resp.json()
+    assert len(dados) == 2
+    assert [r["texto_final"] for r in dados] == [
+        "Texto retificado 1",
+        "Texto retificado 2",
+    ]
+    assert [r["anotacoes_brutas"] for r in dados] == [
+        "Primeira correção",
+        "Segunda correção",
+    ]
+    assert all(r["evolucao_retificada_id"] == str(ev_original.id) for r in dados)
+
+    # 2. Bloqueio IDOR: tentar listar retificações de evolução de outro usuário retorna 404
+    resp_idor = client.get(f"/evolucoes/{ev_alheia.id}/retificacoes")
+    assert resp_idor.status_code == 404

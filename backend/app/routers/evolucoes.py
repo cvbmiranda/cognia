@@ -364,3 +364,38 @@ def retificar_evolucao(
     )
 
     return serializar_evolucao(retificacao)
+
+
+@router.get(
+    "/evolucoes/{evolucao_id}/retificacoes",
+    response_model=list[schemas.EvolucaoResponse],
+)
+def listar_retificacoes_evolucao(
+    evolucao_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Garante que a evolução original existe e pertence a um paciente do usuário logado (evita IDOR)
+    db_original = (
+        db.query(models.EvolucaoClinica)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_original:
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
+
+    retificacoes = (
+        db.query(models.EvolucaoClinica)
+        .filter(models.EvolucaoClinica.evolucao_retificada_id == evolucao_id)
+        .order_by(models.EvolucaoClinica.created_at.asc())
+        .all()
+    )
+
+    return [serializar_evolucao(r) for r in retificacoes]
