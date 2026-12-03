@@ -45,7 +45,7 @@ def processar_evolucao_em_background(
         db.commit()
     except Exception:
         # Registra a exceção completa com traceback nos logs do servidor para depuração
-        logger.exception("Falha ao processar evolução %s com o Ollama", evolucao_id)
+        logger.exception("Erro ao processar evolução %s com Ollama", evolucao_id)
         # Se o Ollama der timeout ou erro, garante rollback e marca como "Erro IA"
         db.rollback()
         evolucao = (

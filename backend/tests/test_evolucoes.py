@@ -17,7 +17,6 @@ def _criar_paciente_auxiliar(client, usuario_teste):
     response = client.post(
         "/pacientes/",
         json={
-            "usuario_id": str(usuario_teste.id),
             "nome_completo": "Paciente Evolução Teste",
             "telefone": "61988888888",
             "queixa_principal": "Stress laboral",

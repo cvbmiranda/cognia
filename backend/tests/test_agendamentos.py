@@ -1,6 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
+from app import security
 from app.models import Agendamento, Paciente, Usuario
 
 
@@ -36,7 +37,7 @@ def test_listar_agendamentos_com_filtros_e_isolamento(
         data_hora_inicio=datetime(2026, 12, 10, 14, 0, tzinfo=UTC),
         data_hora_fim=datetime(2026, 12, 10, 15, 0, tzinfo=UTC),
         status="Agendado",
-        observacoes="Sessão de acompanhamento",
+        observacoes=security.encrypt_text("Sessão de acompanhamento"),
     )
     ag_cedo = Agendamento(
         paciente_id=paciente_a.id,
@@ -44,7 +45,7 @@ def test_listar_agendamentos_com_filtros_e_isolamento(
         data_hora_inicio=datetime(2026, 12, 5, 9, 0, tzinfo=UTC),
         data_hora_fim=datetime(2026, 12, 5, 10, 0, tzinfo=UTC),
         status="Agendado",
-        observacoes="Primeira consulta",
+        observacoes=security.encrypt_text("Primeira consulta"),
     )
     ag_outro = Agendamento(
         paciente_id=paciente_outro.id,
@@ -155,3 +156,70 @@ def test_atualizar_agendamento_status_horario_validacoes_e_idor(
         json={"status": "Cancelado"},
     )
     assert resp_idor.status_code == 404
+
+
+def test_criar_e_atualizar_agendamento_criptografa_observacoes_e_associa_usuario(
+    client, usuario_teste, db_session
+):
+    paciente = Paciente(
+        usuario_id=usuario_teste.id, nome_completo="Paciente Cripto Agenda", ativo=True
+    )
+    db_session.add(paciente)
+    db_session.flush()
+
+    # 1. POST sem usuario_id no JSON deve associar automaticamente ao usuario_teste
+    resp_post = client.post(
+        "/agendamentos/",
+        json={
+            "paciente_id": str(paciente.id),
+            "data_hora_inicio": "2026-12-21T10:00:00Z",
+            "data_hora_fim": "2026-12-21T11:00:00Z",
+            "observacoes": "Observação clínica sigilosa",
+        },
+    )
+    assert resp_post.status_code == 200
+    dados_post = resp_post.json()
+    assert dados_post["usuario_id"] == str(usuario_teste.id)
+    assert dados_post["observacoes"] == "Observação clínica sigilosa"
+
+    # Confirma no banco que observacoes foi salvo criptografado no POST
+    ag_db = (
+        db_session.query(Agendamento)
+        .filter(Agendamento.id == uuid.UUID(dados_post["id"]))
+        .first()
+    )
+    assert ag_db is not None
+    assert ag_db.observacoes != "Observação clínica sigilosa"
+    assert security.decrypt_text(ag_db.observacoes) == "Observação clínica sigilosa"
+
+    # 2. GET devolve observacoes descriptografado
+    resp_get = client.get("/agendamentos/", params={"paciente_id": str(paciente.id)})
+    assert resp_get.status_code == 200
+    assert resp_get.json()[0]["observacoes"] == "Observação clínica sigilosa"
+
+    # 3. PATCH atualiza observacoes criptografado no banco e retorna descriptografado
+    resp_patch = client.patch(
+        f"/agendamentos/{dados_post['id']}",
+        json={"observacoes": "Observação atualizada com sigilo"},
+    )
+    assert resp_patch.status_code == 200
+    assert resp_patch.json()["observacoes"] == "Observação atualizada com sigilo"
+
+    db_session.refresh(ag_db)
+    assert ag_db.observacoes != "Observação atualizada com sigilo"
+    assert (
+        security.decrypt_text(ag_db.observacoes) == "Observação atualizada com sigilo"
+    )
+
+    # 4. POST com observacoes=None funciona normalmente sem erro
+    resp_sem_obs = client.post(
+        "/agendamentos/",
+        json={
+            "paciente_id": str(paciente.id),
+            "data_hora_inicio": "2026-12-22T10:00:00Z",
+            "data_hora_fim": "2026-12-22T11:00:00Z",
+            "observacoes": None,
+        },
+    )
+    assert resp_sem_obs.status_code == 200
+    assert resp_sem_obs.json()["observacoes"] is None

@@ -33,7 +33,7 @@ class PacienteBase(BaseModel):
 
 
 class PacienteCreate(PacienteBase):
-    usuario_id: UUID  # Por enquanto passamos manual, depois virá do token JWT
+    pass
 
 
 class PacienteResponse(PacienteBase):
@@ -59,7 +59,6 @@ class PacienteUpdate(BaseModel):
 
 class AgendamentoBase(BaseModel):
     paciente_id: UUID
-    usuario_id: UUID
     data_hora_inicio: datetime
     data_hora_fim: datetime
     status: str = "Agendado"
@@ -72,6 +71,7 @@ class AgendamentoCreate(AgendamentoBase):
 
 class AgendamentoResponse(AgendamentoBase):
     id: UUID
+    usuario_id: UUID
 
     model_config = ConfigDict(from_attributes=True)
 

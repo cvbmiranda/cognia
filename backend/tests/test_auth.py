@@ -9,7 +9,6 @@ def test_rota_protegida_sem_token_retorna_401(client_sem_auth):
     response = client_sem_auth.post(
         "/pacientes/",
         json={
-            "usuario_id": str(uuid.uuid4()),
             "nome_completo": "Invasor Teste",
             "telefone": "61999999999",
             "queixa_principal": "Teste",
@@ -28,7 +27,6 @@ def test_rota_protegida_com_token_invalido_retorna_401(client_sem_auth):
     response = client_sem_auth.post(
         "/pacientes/",
         json={
-            "usuario_id": str(uuid.uuid4()),
             "nome_completo": "Invasor Token Falso",
             "telefone": "61999999999",
             "queixa_principal": "Teste",
@@ -69,7 +67,6 @@ def test_login_sucesso_e_acesso_com_token_real(client_sem_auth, db_session):
     resp_paciente = client_sem_auth.post(
         "/pacientes/",
         json={
-            "usuario_id": str(usuario.id),
             "nome_completo": "Paciente Via Token Real",
             "telefone": "61999999999",
             "queixa_principal": "Dificuldade para dormir",
@@ -149,16 +146,13 @@ def test_isolamento_usuario_nao_acessa_dados_de_outro(
     )
 
     # 1. Cria dois profissionais diferentes, cada um com seu próprio token JWT
-    usuario_a, headers_a = _criar_usuario_e_logar(
-        client_sem_auth, db_session, "psico_a"
-    )
+    _, headers_a = _criar_usuario_e_logar(client_sem_auth, db_session, "psico_a")
     _, headers_b = _criar_usuario_e_logar(client_sem_auth, db_session, "psico_b")
 
     # 2. Psicólogo A cria um paciente e uma evolução clínica
     resp_paciente = client_sem_auth.post(
         "/pacientes/",
         json={
-            "usuario_id": str(usuario_a.id),
             "nome_completo": "Paciente Exclusivo do A",
             "telefone": "61999999999",
             "queixa_principal": "Queixa sigilosa",

@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import models, schemas, security
 from app.database import get_db
 from app.dependencies import get_current_user
+from app.serializers import serializar_agendamento
 
 router = APIRouter(prefix="/agendamentos", tags=["Agendamentos"])
 
@@ -33,9 +34,13 @@ def criar_agendamento(
             status_code=404, detail="Paciente não encontrado ou acesso negado."
         )
 
-    # Sobrescreve o usuario_id do JSON com o dono real
+    # Define o dono exclusivamente a partir do JWT e criptografa observações
     dados_agendamento = agendamento.model_dump()
     dados_agendamento["usuario_id"] = current_user.id
+    if "observacoes" in dados_agendamento:
+        dados_agendamento["observacoes"] = security.encrypt_text(
+            dados_agendamento["observacoes"]
+        )
 
     novo_agendamento = models.Agendamento(**dados_agendamento)
     db.add(novo_agendamento)
@@ -43,7 +48,7 @@ def criar_agendamento(
     try:
         db.commit()
         db.refresh(novo_agendamento)
-        return novo_agendamento
+        return serializar_agendamento(novo_agendamento)
     except IntegrityError as e:
         db.rollback()
         if "chk_horario_conflito" in str(e.orig):
@@ -80,12 +85,14 @@ def listar_agendamentos(
     if data_fim:
         query = query.filter(models.Agendamento.data_hora_inicio <= data_fim)
 
-    return (
+    agendamentos = (
         query.order_by(models.Agendamento.data_hora_inicio.asc())
         .offset(skip)
         .limit(limit)
         .all()
     )
+
+    return [serializar_agendamento(a) for a in agendamentos]
 
 
 @router.patch("/{agendamento_id}", response_model=schemas.AgendamentoResponse)
@@ -132,13 +139,17 @@ def atualizar_agendamento(
     if "status" in campos:
         campos["status"] = campos["status"].value
 
+    # Criptografa observações se o campo foi enviado na requisição
+    if "observacoes" in campos:
+        campos["observacoes"] = security.encrypt_text(campos["observacoes"])
+
     for chave, valor in campos.items():
         setattr(db_agendamento, chave, valor)
 
     try:
         db.commit()
         db.refresh(db_agendamento)
-        return db_agendamento
+        return serializar_agendamento(db_agendamento)
     except IntegrityError as e:
         db.rollback()
         if "chk_horario_conflito" in str(e.orig):

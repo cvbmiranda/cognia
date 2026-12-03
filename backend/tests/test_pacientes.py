@@ -5,9 +5,8 @@ from app.models import AuditoriaLog, Paciente, Usuario
 
 
 def test_criar_paciente_e_registrar_auditoria(client, usuario_teste, db_session):
-    # Monta o JSON usando o ID do usuário temporário criado pela fixture
+    # Monta o JSON sem usuario_id (deve ser associado automaticamente ao JWT)
     payload = {
-        "usuario_id": str(usuario_teste.id),
         "nome_completo": "Paciente de Teste Automatizado",
         "telefone": "61999999999",
         "queixa_principal": "Ansiedade com a faculdade",
@@ -38,10 +37,9 @@ def test_criar_paciente_e_registrar_auditoria(client, usuario_teste, db_session)
     assert log.usuario_id == usuario_teste.id
 
 
-def test_criar_paciente_sem_nome_retorna_422(client, usuario_teste):
+def test_criar_paciente_sem_nome_retorna_422(client):
     # Envia payload propositalmente sem o campo obrigatório nome_completo
     payload = {
-        "usuario_id": str(usuario_teste.id),
         "telefone": "61999999999",
     }
 

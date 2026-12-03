@@ -34,3 +34,16 @@ def serializar_evolucao(db_evolucao: models.EvolucaoClinica) -> dict:
         "created_at": db_evolucao.created_at,
         "finalizado_em": db_evolucao.finalizado_em,
     }
+
+
+def serializar_agendamento(db_agendamento: models.Agendamento) -> dict:
+    # Centraliza a descriptografia das observações do agendamento
+    return {
+        "id": db_agendamento.id,
+        "paciente_id": db_agendamento.paciente_id,
+        "usuario_id": db_agendamento.usuario_id,
+        "data_hora_inicio": db_agendamento.data_hora_inicio,
+        "data_hora_fim": db_agendamento.data_hora_fim,
+        "status": db_agendamento.status,
+        "observacoes": security.decrypt_text(db_agendamento.observacoes),
+    }
