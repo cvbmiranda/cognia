@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
-from .models import StatusAgendamento
+from .models import FormatoDocumento, StatusAgendamento
 
 
 # --- USUÁRIOS ---
@@ -95,6 +95,7 @@ class EvolucaoResponse(BaseModel):
     id: UUID
     paciente_id: UUID
     agendamento_id: UUID | None
+    evolucao_retificada_id: UUID | None = None
 
     # Textos que a API vai devolver descriptografados
     anotacoes_brutas: str | None
@@ -113,3 +114,12 @@ class EvolucaoResponse(BaseModel):
 
 class EvolucaoFinalizar(BaseModel):
     texto_final: str
+
+
+class EvolucaoReprocessar(BaseModel):
+    formato_documento: FormatoDocumento | None = None
+
+
+class EvolucaoRetificar(BaseModel):
+    texto_final: str
+    motivo: str | None = None

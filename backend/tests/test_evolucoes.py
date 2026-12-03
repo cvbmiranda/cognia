@@ -1,6 +1,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from app import main as main_module
 from app import security
 from app.models import (
     Agendamento,
@@ -281,3 +282,204 @@ def test_listar_evolucoes_paciente_ordena_filtra_e_bloqueia_idor(
     # 3. Tentar listar evoluções de paciente de outro usuário retorna 404
     resp_negado = client.get(f"/pacientes/{paciente_alheio.id}/evolucoes")
     assert resp_negado.status_code == 404
+
+
+def test_reprocessar_evolucao_erro_ia_sucesso_e_bloqueios(
+    client, usuario_teste, db_session, monkeypatch
+):
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dra. Reproc Alheio",
+        email=f"reproc_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash_falso",
+        ativo=True,
+    )
+    db_session.add(outro_usuario)
+    db_session.flush()
+
+    meu_paciente = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="Paciente Reprocessar",
+        objetivos_terapeuticos=security.encrypt_text("Reduzir ansiedade"),
+        ativo=True,
+    )
+    paciente_outro = Paciente(
+        usuario_id=outro_usuario.id,
+        nome_completo="Paciente Outro",
+        ativo=True,
+    )
+    db_session.add_all([meu_paciente, paciente_outro])
+    db_session.flush()
+
+    ev_erro = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Paciente relatou melhora no sono."),
+        formato_documento="SOAP",
+        status_documento="Erro IA",
+    )
+    ev_processando = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Em andamento"),
+        formato_documento="SOAP",
+        status_documento="Processando",
+    )
+    ev_finalizada = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Já fechada"),
+        texto_final=security.encrypt_text("Texto fechado"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        finalizado_em=datetime.now(UTC),
+    )
+    ev_alheia = EvolucaoClinica(
+        paciente_id=paciente_outro.id,
+        anotacoes_brutas=security.encrypt_text("Alheia"),
+        formato_documento="SOAP",
+        status_documento="Erro IA",
+    )
+    db_session.add_all([ev_erro, ev_processando, ev_finalizada, ev_alheia])
+    db_session.flush()
+
+    # Mock da chamada ao Ollama para rodar instantaneamente no teste
+    monkeypatch.setattr(
+        main_module,
+        "processar_evolucao_clinica",
+        lambda **kwargs: "D: Relatou melhora no sono.\nA: Sem dados.\nP: Sem dados.",
+    )
+
+    # 1. Reprocessar evolução com "Erro IA" trocando formato para DAP
+    resp = client.post(
+        f"/evolucoes/{ev_erro.id}/reprocessar",
+        json={"formato_documento": "DAP"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["status_documento"] == "Processando"
+    assert resp.json()["formato_documento"] == "DAP"
+
+    # Consulta o GET após a BackgroundTask terminar no TestClient
+    resp_get = client.get(f"/evolucoes/{ev_erro.id}")
+    assert resp_get.status_code == 200
+    dados_get = resp_get.json()
+    assert dados_get["status_documento"] == "Rascunho"
+    assert "D: Relatou melhora no sono." in dados_get["rascunho_ia"]
+
+    # 2. Bloqueios de estado e isolamento (IDOR)
+    assert client.post(f"/evolucoes/{ev_processando.id}/reprocessar").status_code == 409
+    assert client.post(f"/evolucoes/{ev_finalizada.id}/reprocessar").status_code == 400
+    assert client.post(f"/evolucoes/{ev_alheia.id}/reprocessar").status_code == 404
+
+
+def test_retificar_evolucao_finalizada_preserva_original_e_audita(
+    client, usuario_teste, db_session
+):
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dr. Retif Alheio",
+        email=f"retif_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash_falso",
+        ativo=True,
+    )
+    db_session.add(outro_usuario)
+    db_session.flush()
+
+    meu_paciente = Paciente(
+        usuario_id=usuario_teste.id, nome_completo="Paciente Retificacao", ativo=True
+    )
+    paciente_outro = Paciente(
+        usuario_id=outro_usuario.id, nome_completo="Paciente Alheio", ativo=True
+    )
+    db_session.add_all([meu_paciente, paciente_outro])
+    db_session.flush()
+
+    # Vincula um agendamento à evolução original para provar que a retificação não bate na UNIQUE
+    agendamento = Agendamento(
+        paciente_id=meu_paciente.id,
+        usuario_id=usuario_teste.id,
+        data_hora_inicio=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
+        data_hora_fim=datetime(2026, 12, 20, 11, 0, tzinfo=UTC),
+        status="Concluido",
+    )
+    db_session.add(agendamento)
+    db_session.flush()
+
+    ev_original = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        agendamento_id=agendamento.id,
+        anotacoes_brutas=security.encrypt_text("Anotação original"),
+        texto_final=security.encrypt_text("Texto original imutável"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        finalizado_em=datetime.now(UTC),
+    )
+    ev_rascunho = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Ainda em rascunho"),
+        formato_documento="SOAP",
+        status_documento="Rascunho",
+    )
+    ev_alheia = EvolucaoClinica(
+        paciente_id=paciente_outro.id,
+        anotacoes_brutas=security.encrypt_text("Alheia"),
+        texto_final=security.encrypt_text("Fechada alheia"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        finalizado_em=datetime.now(UTC),
+    )
+    db_session.add_all([ev_original, ev_rascunho, ev_alheia])
+    db_session.flush()
+
+    # 1. Retificação válida de evolução finalizada
+    resp = client.post(
+        f"/evolucoes/{ev_original.id}/retificar",
+        json={
+            "texto_final": "Texto retificado com ajuste na data da intervenção.",
+            "motivo": "Correção de data registrada na sessão",
+        },
+    )
+    assert resp.status_code == 201
+    dados = resp.json()
+    assert dados["id"] != str(ev_original.id)
+    assert dados["evolucao_retificada_id"] == str(ev_original.id)
+    assert dados["agendamento_id"] is None
+    assert dados["status_documento"] == "Finalizado"
+    assert dados["texto_final"] == "Texto retificado com ajuste na data da intervenção."
+    assert dados["anotacoes_brutas"] == "Correção de data registrada na sessão"
+    assert dados["finalizado_em"] is not None
+
+    # 2. Evolução original permanece intacta no banco
+    db_session.refresh(ev_original)
+    assert security.decrypt_text(ev_original.texto_final) == "Texto original imutável"
+
+    # 3. Log de auditoria gravado
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "RETIFICAR_EVOLUCAO",
+            AuditoriaLog.registro_id == dados["id"],
+        )
+        .first()
+    )
+    assert log is not None
+
+    # 4. Bloqueios: não retifica rascunho (400), texto vazio (422) nem de outro usuário (404)
+    assert (
+        client.post(
+            f"/evolucoes/{ev_rascunho.id}/retificar",
+            json={"texto_final": "Tentativa inválida"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            f"/evolucoes/{ev_original.id}/retificar",
+            json={"texto_final": "   "},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            f"/evolucoes/{ev_alheia.id}/retificar",
+            json={"texto_final": "Acesso indevido"},
+        ).status_code
+        == 404
+    )

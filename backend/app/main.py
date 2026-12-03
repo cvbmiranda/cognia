@@ -56,6 +56,7 @@ def _serializar_evolucao(db_evolucao: models.EvolucaoClinica) -> dict:
         "id": db_evolucao.id,
         "paciente_id": db_evolucao.paciente_id,
         "agendamento_id": db_evolucao.agendamento_id,
+        "evolucao_retificada_id": db_evolucao.evolucao_retificada_id,
         "anotacoes_brutas": security.decrypt_text(db_evolucao.anotacoes_brutas),
         "rascunho_ia": security.decrypt_text(db_evolucao.rascunho_ia),
         "texto_final": security.decrypt_text(db_evolucao.texto_final),
@@ -693,3 +694,143 @@ def finalizar_evolucao(
 
     # Devolve os textos descriptografados sem alterar o objeto ORM em memória
     return _serializar_evolucao(db_evolucao)
+
+
+@app.post(
+    "/evolucoes/{evolucao_id}/reprocessar",
+    response_model=schemas.EvolucaoResponse,
+    tags=["Evoluções"],
+)
+def reprocessar_evolucao(
+    evolucao_id: UUID,
+    background_tasks: BackgroundTasks,
+    dados: schemas.EvolucaoReprocessar | None = None,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Busca a evolução e o paciente em uma única consulta garantindo isolamento por usuário
+    resultado = (
+        db.query(models.EvolucaoClinica, models.Paciente)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not resultado:
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
+
+    db_evolucao, db_paciente = resultado
+
+    if db_evolucao.status_documento == models.StatusDocumento.FINALIZADO.value:
+        raise HTTPException(
+            status_code=400,
+            detail="Evolução finalizada não pode ser reprocessada. Utilize a retificação.",
+        )
+
+    if db_evolucao.status_documento == models.StatusDocumento.PROCESSANDO.value:
+        raise HTTPException(
+            status_code=409,
+            detail="Esta evolução já está sendo processada pela IA.",
+        )
+
+    # Permite trocar o formato (ex: SOAP -> DAP) ao tentar novamente, se enviado
+    if dados and dados.formato_documento is not None:
+        db_evolucao.formato_documento = dados.formato_documento.value
+
+    db_evolucao.status_documento = models.StatusDocumento.PROCESSANDO.value
+    db_evolucao.rascunho_ia = None
+    db_evolucao.modelo_ia = None
+    db.commit()
+    db.refresh(db_evolucao)
+
+    anotacoes_claras = security.decrypt_text(db_evolucao.anotacoes_brutas)
+    objetivos_claros = security.decrypt_text(db_paciente.objetivos_terapeuticos)
+
+    background_tasks.add_task(
+        processar_evolucao_em_background,
+        db_evolucao.id,
+        anotacoes_claras,
+        db_evolucao.formato_documento,
+        objetivos_claros,
+    )
+
+    return _serializar_evolucao(db_evolucao)
+
+
+@app.post(
+    "/evolucoes/{evolucao_id}/retificar",
+    response_model=schemas.EvolucaoResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Evoluções"],
+)
+def retificar_evolucao(
+    evolucao_id: UUID,
+    dados: schemas.EvolucaoRetificar,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Garante que a evolução original existe e pertence a um paciente do usuário logado
+    db_original = (
+        db.query(models.EvolucaoClinica)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_original:
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
+
+    if db_original.status_documento != models.StatusDocumento.FINALIZADO.value:
+        raise HTTPException(
+            status_code=400,
+            detail="Apenas evoluções finalizadas podem ser retificadas.",
+        )
+
+    if not dados.texto_final.strip():
+        raise HTTPException(
+            status_code=422, detail="O campo texto_final não pode ser vazio."
+        )
+
+    motivo_limpo = (
+        dados.motivo.strip()
+        if dados.motivo and dados.motivo.strip()
+        else "Retificação de evolução clínica."
+    )
+
+    # Cria um novo registro imutável vinculado ao original (agendamento_id=None evita conflito de UNIQUE)
+    retificacao = models.EvolucaoClinica(
+        paciente_id=db_original.paciente_id,
+        agendamento_id=None,
+        evolucao_retificada_id=db_original.id,
+        anotacoes_brutas=security.encrypt_text(motivo_limpo),
+        rascunho_ia=None,
+        texto_final=security.encrypt_text(dados.texto_final),
+        formato_documento=db_original.formato_documento,
+        status_documento=models.StatusDocumento.FINALIZADO.value,
+        modelo_ia=None,
+        finalizado_em=datetime.now(UTC),
+    )
+
+    db.add(retificacao)
+    db.commit()
+    db.refresh(retificacao)
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="RETIFICAR_EVOLUCAO",
+        tabela_afetada="evolucoes_clinicas",
+        registro_id=str(retificacao.id),
+    )
+
+    return _serializar_evolucao(retificacao)
