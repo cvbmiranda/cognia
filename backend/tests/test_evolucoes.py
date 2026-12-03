@@ -749,3 +749,56 @@ def test_finalizar_texto_vazio_processando_e_worker_nao_sobrescreve_finalizado(
     assert ev_check.status_documento == "Finalizado"
     assert security.decrypt_text(ev_check.texto_final) == "Documento imutável assinado."
     assert ev_check.rascunho_ia is None
+
+
+def test_obter_evolucao_processando_nao_polui_auditoria(
+    client, usuario_teste, db_session
+):
+    paciente = Paciente(
+        usuario_id=usuario_teste.id, nome_completo="Paciente Polling", ativo=True
+    )
+    db_session.add(paciente)
+    db_session.flush()
+
+    ev_processando = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Aguardando IA"),
+        formato_documento="SOAP",
+        status_documento="Processando",
+    )
+    ev_finalizada = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Já finalizada"),
+        texto_final=security.encrypt_text("Texto pronto"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        finalizado_em=datetime.now(UTC),
+    )
+    db_session.add_all([ev_processando, ev_finalizada])
+    db_session.flush()
+
+    # Polling enquanto em "Processando" não deve gravar VISUALIZAR_EVOLUCAO
+    resp_proc = client.get(f"/evolucoes/{ev_processando.id}")
+    assert resp_proc.status_code == 200
+    log_proc = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "VISUALIZAR_EVOLUCAO",
+            AuditoriaLog.registro_id == str(ev_processando.id),
+        )
+        .first()
+    )
+    assert log_proc is None
+
+    # Visualizar evolução "Finalizado" deve gravar VISUALIZAR_EVOLUCAO normalmente
+    resp_fin = client.get(f"/evolucoes/{ev_finalizada.id}")
+    assert resp_fin.status_code == 200
+    log_fin = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "VISUALIZAR_EVOLUCAO",
+            AuditoriaLog.registro_id == str(ev_finalizada.id),
+        )
+        .first()
+    )
+    assert log_fin is not None

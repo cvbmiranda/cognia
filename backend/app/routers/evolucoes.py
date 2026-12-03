@@ -197,13 +197,14 @@ def obter_evolucao(
             status_code=404, detail="Evolução não encontrada ou acesso negado."
         )
 
-    registrar_auditoria(
-        db=db,
-        usuario_id=str(current_user.id),
-        acao="VISUALIZAR_EVOLUCAO",
-        tabela_afetada="evolucoes_clinicas",
-        registro_id=str(db_evolucao.id),
-    )
+    if db_evolucao.status_documento != models.StatusDocumento.PROCESSANDO.value:
+        registrar_auditoria(
+            db=db,
+            usuario_id=str(current_user.id),
+            acao="VISUALIZAR_EVOLUCAO",
+            tabela_afetada="evolucoes_clinicas",
+            registro_id=str(db_evolucao.id),
+        )
 
     return serializar_evolucao(db_evolucao)
 

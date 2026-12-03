@@ -43,6 +43,11 @@ export default function CadastroPage() {
       return;
     }
 
+    if (senha.length < 6) {
+      setErro("A senha deve ter pelo menos 6 caracteres.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       await cadastrar(nome, email, senha);
@@ -132,10 +137,11 @@ export default function CadastroPage() {
                 id="senha"
                 type="password"
                 autoComplete="new-password"
-                placeholder="Crie uma senha segura"
+                placeholder="Mínimo de 6 caracteres"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 disabled={submitting}
+                minLength={6}
                 required
               />
             </div>
