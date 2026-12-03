@@ -1,59 +1,34 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+import { api } from "@/lib/api";
+import type {
+  Evolucao,
+  EvolucaoCreate,
+  EvolucaoFinalizar,
+  EvolucaoReprocessar,
+  EvolucaoRetificar,
+} from "@/types/api";
 
-// Tipos para o TypeScript saber o formato dos dados
-    export interface EvolucaoCreate {
-    paciente_id: string;
-    agendamento_id?: string | null;
-    anotacoes_brutas: string;
-    formato_documento: string;
-    }
+export const evolucaoService = {
+  criarEvolucao(dados: EvolucaoCreate): Promise<Evolucao> {
+    return api.post<Evolucao>("/evolucoes/", dados);
+  },
 
-    export interface EvolucaoResponse {
-    id: string;
-    paciente_id: string;
-    agendamento_id: string | null;
-    anotacoes_brutas: string;
-    rascunho_ia: string;
-    texto_final: string | null;
-    formato_documento: string;
-    status_documento: string;
-    modelo_ia: string;
-    created_at: string;
-    finalizado_em: string | null;
-    }
+  obterEvolucao(id: string): Promise<Evolucao> {
+    return api.get<Evolucao>(`/evolucoes/${id}`);
+  },
 
-    export const evolucaoService = {
-    // Dispara o POST para gerar o rascunho com a IA
-    async criarEvolucao(dados: EvolucaoCreate): Promise<EvolucaoResponse> {
-        const response = await fetch(`${API_URL}/evolucoes/`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify(dados),
-        });
+  finalizarEvolucao(id: string, textoFinal: string): Promise<Evolucao> {
+    const payload: EvolucaoFinalizar = { texto_final: textoFinal };
+    return api.patch<Evolucao>(`/evolucoes/${id}/finalizar`, payload);
+  },
 
-        if (!response.ok) {
-        throw new Error("Falha ao comunicar com o backend para criar evolução");
-        }
+  reprocessarEvolucao(
+    id: string,
+    dados?: EvolucaoReprocessar
+  ): Promise<Evolucao> {
+    return api.post<Evolucao>(`/evolucoes/${id}/reprocessar`, dados);
+  },
 
-        return response.json();
-    },
-
-    // Dispara o PATCH para salvar a revisão final do psicólogo
-    async finalizarEvolucao(id: string, textoFinal: string): Promise<EvolucaoResponse> {
-        const response = await fetch(`${API_URL}/evolucoes/${id}/finalizar`, {
-        method: "PATCH",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ texto_final: textoFinal }),
-        });
-
-        if (!response.ok) {
-        throw new Error("Falha ao finalizar a evolução");
-        }
-
-        return response.json();
-    }
-    };
+  retificarEvolucao(id: string, dados: EvolucaoRetificar): Promise<Evolucao> {
+    return api.post<Evolucao>(`/evolucoes/${id}/retificar`, dados);
+  },
+};

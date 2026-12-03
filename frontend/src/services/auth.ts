@@ -1,0 +1,44 @@
+import { api, clearStoredToken, setStoredToken } from "@/lib/api";
+import type { LoginResponse, Usuario, UsuarioCreate } from "@/types/api";
+
+export const AUTH_CHANGE_EVENT = "cognia-auth-change";
+
+function notifyAuthChange(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+  }
+}
+
+export const authService = {
+  async login(email: string, senha: string): Promise<LoginResponse> {
+    const response = await api.postForm<LoginResponse>(
+      "/login",
+      {
+        username: email.trim(),
+        password: senha,
+      },
+      { skipAuth: true }
+    );
+    setStoredToken(response.access_token);
+    notifyAuthChange();
+    return response;
+  },
+
+  async cadastrar(
+    nome: string,
+    email: string,
+    senha: string
+  ): Promise<Usuario> {
+    const payload: UsuarioCreate = {
+      nome: nome.trim(),
+      email: email.trim(),
+      senha,
+    };
+    return api.post<Usuario>("/usuarios/", payload, { skipAuth: true });
+  },
+
+  logout(): void {
+    clearStoredToken();
+    notifyAuthChange();
+  },
+};
