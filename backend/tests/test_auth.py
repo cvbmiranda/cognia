@@ -144,7 +144,7 @@ def test_isolamento_usuario_nao_acessa_dados_de_outro(
 ):
     # Evita chamar o Ollama real durante o teste
     monkeypatch.setattr(
-        "app.main.processar_evolucao_clinica",
+        "app.services.evolucao_background.processar_evolucao_clinica",
         lambda *args, **kwargs: "Rascunho mockado.",
     )
 

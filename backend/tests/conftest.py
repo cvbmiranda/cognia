@@ -4,10 +4,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
-from app import main as main_module
 from app.database import engine, get_db
-from app.main import app, get_current_user
+from app.dependencies import get_current_user
+from app.main import app
 from app.models import Usuario
+from app.services import evolucao_background
 
 
 @pytest.fixture()
@@ -26,7 +27,7 @@ def db_session(monkeypatch):
         join_transaction_mode="create_savepoint",
     )
     # Garante que tarefas em background usem a mesma transação temporária do teste
-    monkeypatch.setattr(main_module, "SessionLocal", TestingSessionLocal)
+    monkeypatch.setattr(evolucao_background, "SessionLocal", TestingSessionLocal)
     session = TestingSessionLocal()
 
     try:

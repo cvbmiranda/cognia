@@ -1,0 +1,366 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app import models, schemas, security
+from app.database import get_db
+from app.dependencies import get_current_user, registrar_auditoria
+from app.serializers import serializar_evolucao
+from app.services.evolucao_background import processar_evolucao_em_background
+
+router = APIRouter(tags=["Evoluções"])
+
+
+@router.get(
+    "/pacientes/{paciente_id}/evolucoes",
+    response_model=list[schemas.EvolucaoResponse],
+)
+def listar_evolucoes_paciente(
+    paciente_id: UUID,
+    status_documento: str | None = Query(
+        None,
+        description="Filtra por status (Processando, Rascunho, Finalizado, Erro IA)",
+    ),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Valida primeiro se o paciente existe e pertence ao usuário logado
+    db_paciente = (
+        db.query(models.Paciente)
+        .filter(
+            models.Paciente.id == paciente_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_paciente:
+        raise HTTPException(
+            status_code=404, detail="Paciente não encontrado ou acesso negado."
+        )
+
+    query = db.query(models.EvolucaoClinica).filter(
+        models.EvolucaoClinica.paciente_id == paciente_id
+    )
+
+    if status_documento:
+        query = query.filter(
+            models.EvolucaoClinica.status_documento == status_documento
+        )
+
+    # Mais recentes primeiro para montar o histórico/prontuário cronológico
+    evolucoes = (
+        query.order_by(models.EvolucaoClinica.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+    return [serializar_evolucao(e) for e in evolucoes]
+
+
+@router.post("/evolucoes/", response_model=schemas.EvolucaoResponse)
+def criar_evolucao(
+    evolucao: schemas.EvolucaoCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # 1. Busca o paciente garantindo que pertence ao psicólogo logado
+    db_paciente = (
+        db.query(models.Paciente)
+        .filter(
+            models.Paciente.id == evolucao.paciente_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_paciente:
+        raise HTTPException(
+            status_code=404, detail="Paciente não encontrado ou acesso negado."
+        )
+
+    # Verifica se veio um agendamento_id na requisição (já que o campo é opcional)
+    if evolucao.agendamento_id is not None:
+        # Busca no banco se já existe alguma evolução ligada a esse agendamento
+        evolucao_existente = (
+            db.query(models.EvolucaoClinica)
+            .filter(models.EvolucaoClinica.agendamento_id == evolucao.agendamento_id)
+            .first()
+        )
+
+        # Se já existir, interrompe o fluxo antes de salvar ou chamar a IA
+        if evolucao_existente:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Já existe uma evolução clínica vinculada a este agendamento.",
+            )
+
+    # 2. SALVA AS ANOTAÇÕES PRIMEIRO (Prevenção contra falha da IA)
+    anotacoes_cripto = security.encrypt_text(evolucao.anotacoes_brutas)
+
+    nova_evolucao = models.EvolucaoClinica(
+        paciente_id=evolucao.paciente_id,
+        agendamento_id=evolucao.agendamento_id,
+        anotacoes_brutas=anotacoes_cripto,
+        rascunho_ia=None,  # Ainda não temos o texto da IA
+        formato_documento=evolucao.formato_documento.upper(),
+        status_documento="Processando",  # Status temporário
+        modelo_ia=None,
+    )
+
+    try:
+        db.add(nova_evolucao)
+        db.commit()
+        db.refresh(nova_evolucao)
+    except IntegrityError as exc:
+        # Desfaz a transação quebrada para não travar a sessão do SQLAlchemy
+        db.rollback()
+
+        # Pega o código padrão do erro no PostgreSQL (sqlstate no psycopg v3; pgcode no psycopg2)
+        codigo_pg = getattr(exc.orig, "sqlstate", None) or getattr(
+            exc.orig, "pgcode", None
+        )
+
+        # 23505 é o código oficial do PostgreSQL para UniqueViolation (ex: agendamento_id duplicado)
+        if codigo_pg == "23505":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Já existe uma evolução clínica vinculada a este agendamento.",
+            )
+
+        # Qualquer outro IntegrityError (NOT NULL, CHECK, FK) é relançado para mostrar a causa real
+        raise
+
+    # 3. Agenda a chamada ao Ollama para rodar em segundo plano depois que a resposta sair
+    objetivos_claros = security.decrypt_text(db_paciente.objetivos_terapeuticos)
+    background_tasks.add_task(
+        processar_evolucao_em_background,
+        nova_evolucao.id,
+        evolucao.anotacoes_brutas,
+        evolucao.formato_documento,
+        objetivos_claros,
+    )
+
+    # 4. Devolve imediatamente a evolução criada (em milissegundos, sem travar no Ollama)
+    return serializar_evolucao(nova_evolucao)
+
+
+@router.get("/evolucoes/{evolucao_id}", response_model=schemas.EvolucaoResponse)
+def obter_evolucao(
+    evolucao_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    db_evolucao = (
+        db.query(models.EvolucaoClinica)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_evolucao:
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
+
+    return serializar_evolucao(db_evolucao)
+
+
+@router.patch(
+    "/evolucoes/{evolucao_id}/finalizar", response_model=schemas.EvolucaoResponse
+)
+def finalizar_evolucao(
+    evolucao_id: str,
+    dados: schemas.EvolucaoFinalizar,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Faz um JOIN com Paciente para garantir que a evolução pertence a um paciente deste usuário
+    db_evolucao = (
+        db.query(models.EvolucaoClinica)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_evolucao:
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
+
+    if db_evolucao.status_documento == "Finalizado":
+        raise HTTPException(
+            status_code=400,
+            detail="Esta evolução já foi finalizada e não pode ser alterada.",
+        )
+
+    # Criptografa a edição final
+    texto_final_cripto = security.encrypt_text(dados.texto_final)
+
+    db_evolucao.texto_final = texto_final_cripto
+    db_evolucao.status_documento = "Finalizado"
+    db_evolucao.finalizado_em = datetime.now(UTC)
+
+    db.commit()
+    db.refresh(db_evolucao)
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="FINALIZAR_EVOLUCAO",
+        tabela_afetada="evolucoes_clinicas",
+        registro_id=str(db_evolucao.id),
+    )
+
+    # Devolve os textos descriptografados sem alterar o objeto ORM em memória
+    return serializar_evolucao(db_evolucao)
+
+
+@router.post(
+    "/evolucoes/{evolucao_id}/reprocessar", response_model=schemas.EvolucaoResponse
+)
+def reprocessar_evolucao(
+    evolucao_id: UUID,
+    background_tasks: BackgroundTasks,
+    dados: schemas.EvolucaoReprocessar | None = None,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Busca a evolução e o paciente em uma única consulta garantindo isolamento por usuário
+    resultado = (
+        db.query(models.EvolucaoClinica, models.Paciente)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not resultado:
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
+
+    db_evolucao, db_paciente = resultado
+
+    if db_evolucao.status_documento == models.StatusDocumento.FINALIZADO.value:
+        raise HTTPException(
+            status_code=400,
+            detail="Evolução finalizada não pode ser reprocessada. Utilize a retificação.",
+        )
+
+    if db_evolucao.status_documento == models.StatusDocumento.PROCESSANDO.value:
+        raise HTTPException(
+            status_code=409,
+            detail="Esta evolução já está sendo processada pela IA.",
+        )
+
+    # Permite trocar o formato (ex: SOAP -> DAP) ao tentar novamente, se enviado
+    if dados and dados.formato_documento is not None:
+        db_evolucao.formato_documento = dados.formato_documento.value
+
+    db_evolucao.status_documento = models.StatusDocumento.PROCESSANDO.value
+    db_evolucao.rascunho_ia = None
+    db_evolucao.modelo_ia = None
+    db.commit()
+    db.refresh(db_evolucao)
+
+    anotacoes_claras = security.decrypt_text(db_evolucao.anotacoes_brutas)
+    objetivos_claros = security.decrypt_text(db_paciente.objetivos_terapeuticos)
+
+    background_tasks.add_task(
+        processar_evolucao_em_background,
+        db_evolucao.id,
+        anotacoes_claras,
+        db_evolucao.formato_documento,
+        objetivos_claros,
+    )
+
+    return serializar_evolucao(db_evolucao)
+
+
+@router.post(
+    "/evolucoes/{evolucao_id}/retificar",
+    response_model=schemas.EvolucaoResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def retificar_evolucao(
+    evolucao_id: UUID,
+    dados: schemas.EvolucaoRetificar,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    # Garante que a evolução original existe e pertence a um paciente do usuário logado
+    db_original = (
+        db.query(models.EvolucaoClinica)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_original:
+        raise HTTPException(
+            status_code=404, detail="Evolução não encontrada ou acesso negado."
+        )
+
+    if db_original.status_documento != models.StatusDocumento.FINALIZADO.value:
+        raise HTTPException(
+            status_code=400,
+            detail="Apenas evoluções finalizadas podem ser retificadas.",
+        )
+
+    if not dados.texto_final.strip():
+        raise HTTPException(
+            status_code=422, detail="O campo texto_final não pode ser vazio."
+        )
+
+    motivo_limpo = (
+        dados.motivo.strip()
+        if dados.motivo and dados.motivo.strip()
+        else "Retificação de evolução clínica."
+    )
+
+    # Cria um novo registro imutável vinculado ao original (agendamento_id=None evita conflito de UNIQUE)
+    retificacao = models.EvolucaoClinica(
+        paciente_id=db_original.paciente_id,
+        agendamento_id=None,
+        evolucao_retificada_id=db_original.id,
+        anotacoes_brutas=security.encrypt_text(motivo_limpo),
+        rascunho_ia=None,
+        texto_final=security.encrypt_text(dados.texto_final),
+        formato_documento=db_original.formato_documento,
+        status_documento=models.StatusDocumento.FINALIZADO.value,
+        modelo_ia=None,
+        finalizado_em=datetime.now(UTC),
+    )
+
+    db.add(retificacao)
+    db.commit()
+    db.refresh(retificacao)
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="RETIFICAR_EVOLUCAO",
+        tabela_afetada="evolucoes_clinicas",
+        registro_id=str(retificacao.id),
+    )
+
+    return serializar_evolucao(retificacao)

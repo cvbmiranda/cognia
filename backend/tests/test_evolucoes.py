@@ -1,7 +1,6 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from app import main as main_module
 from app import security
 from app.models import (
     Agendamento,
@@ -11,6 +10,7 @@ from app.models import (
     StatusAgendamento,
     Usuario,
 )
+from app.services import evolucao_background
 
 
 def _criar_paciente_auxiliar(client, usuario_teste):
@@ -35,7 +35,10 @@ def test_criar_evolucao_com_ia_mockada(client, usuario_teste, monkeypatch):
     def fake_processar_evolucao(*args, **kwargs):
         return "Rascunho clínico gerado pelo mock da IA."
 
-    monkeypatch.setattr("app.main.processar_evolucao_clinica", fake_processar_evolucao)
+    monkeypatch.setattr(
+        "app.services.evolucao_background.processar_evolucao_clinica",
+        fake_processar_evolucao,
+    )
 
     payload = {
         "paciente_id": paciente_id,
@@ -70,7 +73,9 @@ def test_criar_evolucao_erro_ia_salva_status_erro(
     def fake_erro_ia(*args, **kwargs):
         raise RuntimeError("Timeout simulado do Ollama")
 
-    monkeypatch.setattr("app.main.processar_evolucao_clinica", fake_erro_ia)
+    monkeypatch.setattr(
+        "app.services.evolucao_background.processar_evolucao_clinica", fake_erro_ia
+    )
 
     payload = {
         "paciente_id": paciente_id,
@@ -100,7 +105,7 @@ def test_finalizar_evolucao_e_registrar_auditoria(
     paciente_id = _criar_paciente_auxiliar(client, usuario_teste)
 
     monkeypatch.setattr(
-        "app.main.processar_evolucao_clinica",
+        "app.services.evolucao_background.processar_evolucao_clinica",
         lambda *args, **kwargs: "Rascunho inicial da IA.",
     )
 
@@ -144,7 +149,7 @@ def test_criar_evolucao_agendamento_duplicado_retorna_409(
 
     # Evita chamar o Ollama real durante o teste
     monkeypatch.setattr(
-        "app.main.processar_evolucao_clinica",
+        "app.services.evolucao_background.processar_evolucao_clinica",
         lambda *args, **kwargs: "Rascunho mockado.",
     )
 
@@ -185,7 +190,7 @@ def test_finalizar_evolucao_ja_finalizada_retorna_erro(
 
     # Evita chamar o Ollama real durante o teste
     monkeypatch.setattr(
-        "app.main.processar_evolucao_clinica",
+        "app.services.evolucao_background.processar_evolucao_clinica",
         lambda *args, **kwargs: "Rascunho inicial da IA.",
     )
 
@@ -342,7 +347,7 @@ def test_reprocessar_evolucao_erro_ia_sucesso_e_bloqueios(
 
     # Mock da chamada ao Ollama para rodar instantaneamente no teste
     monkeypatch.setattr(
-        main_module,
+        evolucao_background,
         "processar_evolucao_clinica",
         lambda **kwargs: "D: Relatou melhora no sono.\nA: Sem dados.\nP: Sem dados.",
     )

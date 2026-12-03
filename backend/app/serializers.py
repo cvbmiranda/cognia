@@ -1,0 +1,36 @@
+from app import models, security
+
+
+def serializar_paciente(db_paciente: models.Paciente) -> dict:
+    # Centraliza a descriptografia dos campos clínicos do paciente
+    return {
+        "id": db_paciente.id,
+        "usuario_id": db_paciente.usuario_id,
+        "nome_completo": db_paciente.nome_completo,
+        "telefone": db_paciente.telefone,
+        "queixa_principal": security.decrypt_text(db_paciente.queixa_principal),
+        "objetivos_terapeuticos": security.decrypt_text(
+            db_paciente.objetivos_terapeuticos
+        ),
+        "ativo": db_paciente.ativo,
+        "created_at": db_paciente.created_at,
+        "updated_at": db_paciente.updated_at,
+    }
+
+
+def serializar_evolucao(db_evolucao: models.EvolucaoClinica) -> dict:
+    # Centraliza a descriptografia dos textos da evolução clínica
+    return {
+        "id": db_evolucao.id,
+        "paciente_id": db_evolucao.paciente_id,
+        "agendamento_id": db_evolucao.agendamento_id,
+        "evolucao_retificada_id": db_evolucao.evolucao_retificada_id,
+        "anotacoes_brutas": security.decrypt_text(db_evolucao.anotacoes_brutas),
+        "rascunho_ia": security.decrypt_text(db_evolucao.rascunho_ia),
+        "texto_final": security.decrypt_text(db_evolucao.texto_final),
+        "formato_documento": db_evolucao.formato_documento,
+        "status_documento": db_evolucao.status_documento,
+        "modelo_ia": db_evolucao.modelo_ia,
+        "created_at": db_evolucao.created_at,
+        "finalizado_em": db_evolucao.finalizado_em,
+    }
