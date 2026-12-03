@@ -41,4 +41,23 @@ export const authService = {
     clearStoredToken();
     notifyAuthChange();
   },
+
+  solicitarRedefinicaoSenha(email: string): Promise<{ message: string }> {
+    return api.post<{ message: string }>(
+      "/esqueci-senha",
+      { email: email.trim() },
+      { skipAuth: true }
+    );
+  },
+
+  redefinirSenha(
+    token: string,
+    novaSenha: string
+  ): Promise<{ message: string }> {
+    return api.post<{ message: string }>(
+      "/redefinir-senha",
+      { token, nova_senha: novaSenha },
+      { skipAuth: true }
+    );
+  },
 };
