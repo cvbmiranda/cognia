@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, FileText, Loader2, Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
 import { FORMATOS_OPCOES, obterRotuloFormato } from "@/lib/formatos";
@@ -17,7 +18,10 @@ import type {
   FormatoDocumento,
   StatusAgendamento,
   StatusDocumento,
+  StatusRotina,
 } from "@/types/api";
+
+const ROTINA_OPCOES: StatusRotina[] = ["Não informado", "Sim", "Não"];
 
 const STATUS_FILTRO_OPCOES: { value: StatusDocumento | ""; label: string }[] = [
   { value: "", label: "Todos os status" },
@@ -90,6 +94,13 @@ export function EvolucoesPacienteSection({
   const [modalAbertoInterno, setModalAbertoInterno] = useState(false);
   const [formato, setFormato] = useState<FormatoDocumento>("SOAP");
   const [agendamentoId, setAgendamentoId] = useState("");
+  const [objetivosSessao, setObjetivosSessao] = useState("");
+  const [recursosUtilizados, setRecursosUtilizados] = useState("");
+  const [rotinaAgua, setRotinaAgua] = useState<StatusRotina>("Não informado");
+  const [rotinaLanche, setRotinaLanche] =
+    useState<StatusRotina>("Não informado");
+  const [rotinaBanheiro, setRotinaBanheiro] =
+    useState<StatusRotina>("Não informado");
   const [anotacoesBrutas, setAnotacoesBrutas] = useState("");
   const [criando, setCriando] = useState(false);
   const [erroForm, setErroForm] = useState<string | null>(null);
@@ -145,6 +156,11 @@ export function EvolucoesPacienteSection({
   function resetarFormulario() {
     setFormato("SOAP");
     setAgendamentoId("");
+    setObjetivosSessao("");
+    setRecursosUtilizados("");
+    setRotinaAgua("Não informado");
+    setRotinaLanche("Não informado");
+    setRotinaBanheiro("Não informado");
     setAnotacoesBrutas("");
     setErroForm(null);
   }
@@ -182,6 +198,17 @@ export function EvolucoesPacienteSection({
         paciente_id: pacienteId,
         agendamento_id: agendamentoId || null,
         anotacoes_brutas: anotacoesBrutas.trim(),
+        objetivos_sessao: objetivosSessao.trim() || null,
+        ...(formato === "INFANTIL_ABA"
+          ? {
+              recursos_utilizados: recursosUtilizados.trim() || null,
+              rotina_sessao: {
+                agua: rotinaAgua,
+                lanche: rotinaLanche,
+                banheiro: rotinaBanheiro,
+              },
+            }
+          : {}),
         formato_documento: formato,
       });
       fecharModalNova();
@@ -464,7 +491,7 @@ export function EvolucoesPacienteSection({
           aria-modal="true"
           aria-labelledby="titulo-nova-evolucao"
         >
-          <div className="w-full max-w-xl overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
             <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2
@@ -548,6 +575,123 @@ export function EvolucoesPacienteSection({
                   </select>
                 </div>
               </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="objetivos-sessao"
+                  className="text-xs font-medium text-[var(--text-2)]"
+                >
+                  Objetivos da sessão (opcional)
+                </label>
+                <Input
+                  id="objetivos-sessao"
+                  placeholder="Ex.: Controle inibitório, manejo de ansiedade, contato visual..."
+                  value={objetivosSessao}
+                  onChange={(e) => setObjetivosSessao(e.target.value)}
+                  disabled={criando}
+                  className="h-9 rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-1)] placeholder:text-[var(--text-3)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0"
+                />
+              </div>
+
+              {formato === "INFANTIL_ABA" && (
+                <div className="space-y-3 rounded-[10px] border border-[var(--border)] bg-[var(--surface-2)]/50 p-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="recursos-utilizados"
+                      className="text-xs font-medium text-[var(--text-2)]"
+                    >
+                      Recursos utilizados (opcional)
+                    </label>
+                    <Input
+                      id="recursos-utilizados"
+                      placeholder="Ex.: Jogo Lança Fichas, cartões visuais, blocos de montar..."
+                      value={recursosUtilizados}
+                      onChange={(e) => setRecursosUtilizados(e.target.value)}
+                      disabled={criando}
+                      className="h-9 rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-1)] placeholder:text-[var(--text-3)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-[var(--text-2)]">
+                      Rotina da sessão
+                    </p>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="rotina-agua"
+                          className="block text-[11px] text-[var(--text-3)]"
+                        >
+                          Água
+                        </label>
+                        <select
+                          id="rotina-agua"
+                          className={selectClasses}
+                          value={rotinaAgua}
+                          onChange={(e) =>
+                            setRotinaAgua(e.target.value as StatusRotina)
+                          }
+                          disabled={criando}
+                        >
+                          {ROTINA_OPCOES.map((op) => (
+                            <option key={op} value={op}>
+                              {op}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="rotina-lanche"
+                          className="block text-[11px] text-[var(--text-3)]"
+                        >
+                          Lanche
+                        </label>
+                        <select
+                          id="rotina-lanche"
+                          className={selectClasses}
+                          value={rotinaLanche}
+                          onChange={(e) =>
+                            setRotinaLanche(e.target.value as StatusRotina)
+                          }
+                          disabled={criando}
+                        >
+                          {ROTINA_OPCOES.map((op) => (
+                            <option key={op} value={op}>
+                              {op}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="rotina-banheiro"
+                          className="block text-[11px] text-[var(--text-3)]"
+                        >
+                          Banheiro
+                        </label>
+                        <select
+                          id="rotina-banheiro"
+                          className={selectClasses}
+                          value={rotinaBanheiro}
+                          onChange={(e) =>
+                            setRotinaBanheiro(e.target.value as StatusRotina)
+                          }
+                          disabled={criando}
+                        >
+                          {ROTINA_OPCOES.map((op) => (
+                            <option key={op} value={op}>
+                              {op}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <label

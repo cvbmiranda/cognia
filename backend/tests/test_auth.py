@@ -411,3 +411,41 @@ def test_cadastro_senha_curta_retorna_422(client_sem_auth):
             },
         )
         assert resp.status_code == 422
+
+
+def test_obter_e_atualizar_perfil_profissional_com_auditoria(
+    client, usuario_teste, db_session
+):
+    resp_get = client.get("/usuarios/me")
+    assert resp_get.status_code == 200
+    assert resp_get.json()["email"] == usuario_teste.email
+    assert resp_get.json()["crp"] is None
+    assert resp_get.json()["area_atuacao"] is None
+
+    resp_patch = client.patch(
+        "/usuarios/me",
+        json={
+            "nome": "Dra. Ana Paula Souza",
+            "crp": "CRP 01/12345",
+            "area_atuacao": "Psicologia (ABA)",
+        },
+    )
+    assert resp_patch.status_code == 200
+    dados = resp_patch.json()
+    assert dados["nome"] == "Dra. Ana Paula Souza"
+    assert dados["crp"] == "CRP 01/12345"
+    assert dados["area_atuacao"] == "Psicologia (ABA)"
+
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "ATUALIZAR_PERFIL",
+            AuditoriaLog.usuario_id == usuario_teste.id,
+        )
+        .first()
+    )
+    assert log is not None
+
+    # Nome vazio deve ser rejeitado com 422
+    resp_vazio = client.patch("/usuarios/me", json={"nome": "   "})
+    assert resp_vazio.status_code == 422

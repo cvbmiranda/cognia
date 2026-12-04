@@ -44,6 +44,15 @@ function formatarData(iso: string | null): string {
   }).format(new Date(iso));
 }
 
+function formatarDataSomenteDia(isoDate: string | null): string {
+  if (!isoDate) return "—";
+  const partes = isoDate.split("-");
+  if (partes.length === 3) {
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
+  }
+  return formatarData(isoDate);
+}
+
 const inputClasses =
   "rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-1)] placeholder:text-[var(--text-3)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0";
 
@@ -63,8 +72,12 @@ function PacienteDetalheContent() {
   const [modalEditarAberto, setModalEditarAberto] = useState(false);
   const [nomeCompleto, setNomeCompleto] = useState("");
   const [telefone, setTelefone] = useState("");
+  const [dataNascimento, setDataNascimento] = useState("");
+  const [documentoIdentificacao, setDocumentoIdentificacao] = useState("");
+  const [responsavelLegal, setResponsavelLegal] = useState("");
   const [queixaPrincipal, setQueixaPrincipal] = useState("");
   const [objetivosTerapeuticos, setObjetivosTerapeuticos] = useState("");
+  const [registroEncerramento, setRegistroEncerramento] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erroForm, setErroForm] = useState<string | null>(null);
 
@@ -98,8 +111,12 @@ function PacienteDetalheContent() {
     if (!paciente) return;
     setNomeCompleto(paciente.nome_completo);
     setTelefone(paciente.telefone ?? "");
+    setDataNascimento(paciente.data_nascimento ?? "");
+    setDocumentoIdentificacao(paciente.documento_identificacao ?? "");
+    setResponsavelLegal(paciente.responsavel_legal ?? "");
     setQueixaPrincipal(paciente.queixa_principal ?? "");
     setObjetivosTerapeuticos(paciente.objetivos_terapeuticos ?? "");
+    setRegistroEncerramento(paciente.registro_encerramento ?? "");
     setErroForm(null);
     setModalEditarAberto(true);
   }
@@ -117,8 +134,12 @@ function PacienteDetalheContent() {
 
     const payload: PacienteUpdate = {};
     const novoTelefone = telefone.trim() || null;
+    const novaDataNasc = dataNascimento || null;
+    const novoDoc = documentoIdentificacao.trim() || null;
+    const novoResp = responsavelLegal.trim() || null;
     const novaQueixa = queixaPrincipal.trim() || null;
     const novosObjetivos = objetivosTerapeuticos.trim() || null;
+    const novoEncerramento = registroEncerramento.trim() || null;
 
     if (novoNome !== paciente.nome_completo) {
       payload.nome_completo = novoNome;
@@ -126,11 +147,23 @@ function PacienteDetalheContent() {
     if (novoTelefone !== (paciente.telefone ?? null)) {
       payload.telefone = novoTelefone;
     }
+    if (novaDataNasc !== (paciente.data_nascimento ?? null)) {
+      payload.data_nascimento = novaDataNasc;
+    }
+    if (novoDoc !== (paciente.documento_identificacao ?? null)) {
+      payload.documento_identificacao = novoDoc;
+    }
+    if (novoResp !== (paciente.responsavel_legal ?? null)) {
+      payload.responsavel_legal = novoResp;
+    }
     if (novaQueixa !== (paciente.queixa_principal ?? null)) {
       payload.queixa_principal = novaQueixa;
     }
     if (novosObjetivos !== (paciente.objetivos_terapeuticos ?? null)) {
       payload.objetivos_terapeuticos = novosObjetivos;
+    }
+    if (novoEncerramento !== (paciente.registro_encerramento ?? null)) {
+      payload.registro_encerramento = novoEncerramento;
     }
 
     if (Object.keys(payload).length === 0) {
@@ -259,6 +292,28 @@ function PacienteDetalheContent() {
               <span className="tabular-nums">
                 {paciente.telefone || "Sem telefone"}
               </span>
+              {paciente.data_nascimento && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    Nasc.: {formatarDataSomenteDia(paciente.data_nascimento)}
+                  </span>
+                </>
+              )}
+              {paciente.documento_identificacao && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    Doc.: {paciente.documento_identificacao}
+                  </span>
+                </>
+              )}
+              {paciente.responsavel_legal && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>Responsável: {paciente.responsavel_legal}</span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
                 Cadastro em {formatarData(paciente.created_at)}
@@ -340,6 +395,18 @@ function PacienteDetalheContent() {
         </section>
       </div>
 
+      {/* Registro de encaminhamento / encerramento (exibido apenas quando preenchido) */}
+      {paciente.registro_encerramento && (
+        <section className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-5">
+          <h2 className="text-[13px] font-medium text-[var(--text-2)]">
+            Registro de encaminhamento / encerramento
+          </h2>
+          <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-1)]">
+            {paciente.registro_encerramento}
+          </p>
+        </section>
+      )}
+
       {/* Histórico de evoluções e agendamentos */}
       <EvolucoesPacienteSection
         pacienteId={paciente.id}
@@ -356,7 +423,7 @@ function PacienteDetalheContent() {
           aria-modal="true"
           aria-labelledby="titulo-editar-paciente"
         >
-          <div className="w-full max-w-lg overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
             <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2
@@ -407,20 +474,75 @@ function PacienteDetalheContent() {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="edit_telefone"
-                  className="text-xs font-medium text-[var(--text-2)]"
-                >
-                  Telefone
-                </label>
-                <Input
-                  id="edit_telefone"
-                  value={telefone}
-                  onChange={(e) => setTelefone(e.target.value)}
-                  disabled={salvando}
-                  className={`h-9 ${inputClasses}`}
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="edit_telefone"
+                    className="text-xs font-medium text-[var(--text-2)]"
+                  >
+                    Telefone
+                  </label>
+                  <Input
+                    id="edit_telefone"
+                    value={telefone}
+                    onChange={(e) => setTelefone(e.target.value)}
+                    disabled={salvando}
+                    className={`h-9 ${inputClasses}`}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="edit_data_nascimento"
+                    className="text-xs font-medium text-[var(--text-2)]"
+                  >
+                    Data de nascimento
+                  </label>
+                  <Input
+                    id="edit_data_nascimento"
+                    type="date"
+                    value={dataNascimento}
+                    onChange={(e) => setDataNascimento(e.target.value)}
+                    disabled={salvando}
+                    className={`h-9 tabular-nums ${inputClasses}`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="edit_documento"
+                    className="text-xs font-medium text-[var(--text-2)]"
+                  >
+                    CPF / RG
+                  </label>
+                  <Input
+                    id="edit_documento"
+                    placeholder="Ex.: 000.000.000-00"
+                    value={documentoIdentificacao}
+                    onChange={(e) => setDocumentoIdentificacao(e.target.value)}
+                    disabled={salvando}
+                    className={`h-9 tabular-nums ${inputClasses}`}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="edit_responsavel"
+                    className="text-xs font-medium text-[var(--text-2)]"
+                  >
+                    Responsável legal (se menor)
+                  </label>
+                  <Input
+                    id="edit_responsavel"
+                    placeholder="Nome do responsável"
+                    value={responsavelLegal}
+                    onChange={(e) => setResponsavelLegal(e.target.value)}
+                    disabled={salvando}
+                    className={`h-9 ${inputClasses}`}
+                  />
+                </div>
               </div>
 
               <div className="space-y-1.5">
@@ -452,6 +574,24 @@ function PacienteDetalheContent() {
                   rows={3}
                   value={objetivosTerapeuticos}
                   onChange={(e) => setObjetivosTerapeuticos(e.target.value)}
+                  disabled={salvando}
+                  className={inputClasses}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit_encerramento"
+                  className="text-xs font-medium text-[var(--text-2)]"
+                >
+                  Registro de encaminhamento / encerramento
+                </label>
+                <Textarea
+                  id="edit_encerramento"
+                  rows={3}
+                  placeholder="Alta clínica, encaminhamento ou motivo de encerramento (opcional)..."
+                  value={registroEncerramento}
+                  onChange={(e) => setRegistroEncerramento(e.target.value)}
                   disabled={salvando}
                   className={inputClasses}
                 />

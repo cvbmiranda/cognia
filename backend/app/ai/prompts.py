@@ -22,19 +22,60 @@ def _montar_contexto_objetivos(objetivos_terapeuticos: str | None) -> str:
     )
 
 
+def _montar_dados_estruturados(
+    objetivos_sessao: str | None = None,
+    recursos_utilizados: str | None = None,
+    rotina_sessao: dict[str, str] | None = None,
+    incluir_campos_aba: bool = False,
+) -> str:
+    linhas: list[str] = []
+    if objetivos_sessao and objetivos_sessao.strip():
+        linhas.append(f"- Objetivos da sessão: {objetivos_sessao.strip()}")
+    if incluir_campos_aba and recursos_utilizados and recursos_utilizados.strip():
+        linhas.append(f"- Recursos utilizados: {recursos_utilizados.strip()}")
+    if incluir_campos_aba and rotina_sessao:
+        agua = rotina_sessao.get("agua", "Não informado")
+        lanche = rotina_sessao.get("lanche", "Não informado")
+        banheiro = rotina_sessao.get("banheiro", "Não informado")
+        linhas.append(
+            "- Rotina marcada pelo profissional (USE EXATAMENTE ESTES VALORES SEM ALTERAR): "
+            f"Água: {agua} | Lanche: {lanche} | Banheiro: {banheiro}"
+        )
+
+    if not linhas:
+        return ""
+
+    return (
+        "DADOS ESTRUTURADOS DA SESSÃO (INFORMADOS PELO PROFISSIONAL — INCORPORAR COM FIDELIDADE):\n"
+        + "\n".join(linhas)
+        + "\n"
+    )
+
+
 class FormatoEvolucaoStrategy(ABC):
     @abstractmethod
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
+        self,
+        anotacoes_brutas: str,
+        objetivos_terapeuticos: str | None = None,
+        objetivos_sessao: str | None = None,
+        recursos_utilizados: str | None = None,
+        rotina_sessao: dict[str, str] | None = None,
     ) -> str:
         pass
 
 
 class SoapStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
+        self,
+        anotacoes_brutas: str,
+        objetivos_terapeuticos: str | None = None,
+        objetivos_sessao: str | None = None,
+        recursos_utilizados: str | None = None,
+        rotina_sessao: dict[str, str] | None = None,
     ) -> str:
         contexto = _montar_contexto_objetivos(objetivos_terapeuticos)
+        estruturados = _montar_dados_estruturados(objetivos_sessao=objetivos_sessao)
         return f"""Você é um assistente clínico especializado em psicologia.
 Sintetize as anotações brutas da sessão no formato SOAP em português do Brasil.
 
@@ -61,7 +102,7 @@ A (Avaliação): O relato e a tensão observada sugerem ansiedade antecipatória
 P (Plano): Foi acordado manter o registro de gatilhos até a próxima sessão.
 --- FIM DO EXEMPLO ---
 
-{contexto}Anotações Brutas da Sessão Atual:
+{contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}
 
 Saída:
@@ -70,9 +111,15 @@ Saída:
 
 class DapStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
+        self,
+        anotacoes_brutas: str,
+        objetivos_terapeuticos: str | None = None,
+        objetivos_sessao: str | None = None,
+        recursos_utilizados: str | None = None,
+        rotina_sessao: dict[str, str] | None = None,
     ) -> str:
         contexto = _montar_contexto_objetivos(objetivos_terapeuticos)
+        estruturados = _montar_dados_estruturados(objetivos_sessao=objetivos_sessao)
         return f"""Você é um assistente clínico especializado em psicologia.
 Sintetize as anotações brutas da sessão no formato DAP em português do Brasil.
 
@@ -96,7 +143,7 @@ A (Avaliação): Os dados sugerem sobrecarga emocional diante de conflitos inter
 P (Plano): Foi acordada a prática do registro de pensamentos em casa, com retorno agendado para a próxima quarta-feira.
 --- FIM DO EXEMPLO ---
 
-{contexto}Anotações Brutas da Sessão Atual:
+{contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}
 
 Saída:
@@ -105,9 +152,15 @@ Saída:
 
 class LivreStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
+        self,
+        anotacoes_brutas: str,
+        objetivos_terapeuticos: str | None = None,
+        objetivos_sessao: str | None = None,
+        recursos_utilizados: str | None = None,
+        rotina_sessao: dict[str, str] | None = None,
     ) -> str:
         contexto = _montar_contexto_objetivos(objetivos_terapeuticos)
+        estruturados = _montar_dados_estruturados(objetivos_sessao=objetivos_sessao)
         return f"""Você é um assistente clínico especializado em psicologia.
 Produza uma síntese clínica objetiva das anotações brutas da sessão em texto corrido impessoal na 3ª pessoa, em português do Brasil.
 
@@ -120,7 +173,7 @@ REGRAS DE PREENCHIMENTO:
 FORMATO EXATO DE SAÍDA:
 <parágrafo único em texto corrido>
 
-{contexto}Anotações Brutas da Sessão Atual:
+{contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}
 
 Saída:
@@ -129,9 +182,15 @@ Saída:
 
 class FichaClinicaStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
+        self,
+        anotacoes_brutas: str,
+        objetivos_terapeuticos: str | None = None,
+        objetivos_sessao: str | None = None,
+        recursos_utilizados: str | None = None,
+        rotina_sessao: dict[str, str] | None = None,
     ) -> str:
         contexto = _montar_contexto_objetivos(objetivos_terapeuticos)
+        estruturados = _montar_dados_estruturados(objetivos_sessao=objetivos_sessao)
         return f"""Você é um assistente clínico especializado em psicologia.
 Organize as anotações brutas da sessão em uma Ficha Clínica em português do Brasil.
 
@@ -176,7 +235,7 @@ Conduta / Plano terapêutico
 Foi acordado iniciar o preenchimento de diário do sono até o próximo atendimento.
 --- FIM DO EXEMPLO ---
 
-{contexto}Anotações Brutas da Sessão Atual:
+{contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}
 
 Saída:
@@ -185,9 +244,20 @@ Saída:
 
 class InfantilAbaStrategy(FormatoEvolucaoStrategy):
     def construir_prompt(
-        self, anotacoes_brutas: str, objetivos_terapeuticos: str | None = None
+        self,
+        anotacoes_brutas: str,
+        objetivos_terapeuticos: str | None = None,
+        objetivos_sessao: str | None = None,
+        recursos_utilizados: str | None = None,
+        rotina_sessao: dict[str, str] | None = None,
     ) -> str:
         contexto = _montar_contexto_objetivos(objetivos_terapeuticos)
+        estruturados = _montar_dados_estruturados(
+            objetivos_sessao=objetivos_sessao,
+            recursos_utilizados=recursos_utilizados,
+            rotina_sessao=rotina_sessao,
+            incluir_campos_aba=True,
+        )
         return f"""Você é um assistente clínico especializado em psicologia infantil e análise do comportamento aplicada (ABA).
 Organize as anotações brutas da sessão no formato Infantil / ABA em português do Brasil.
 
@@ -224,7 +294,7 @@ Lanche: Não
 Banheiro: Não informado
 --- FIM DO EXEMPLO ---
 
-{contexto}Anotações Brutas da Sessão Atual:
+{contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}
 
 Saída:

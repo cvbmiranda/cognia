@@ -1037,3 +1037,68 @@ def test_pdf_rotulos_legiveis_por_formato():
     assert _formatar_rotulo_formato("LIVRE") == "Livre"
     assert _formatar_rotulo_formato("FICHA_CLINICA") == "Ficha Clínica"
     assert _formatar_rotulo_formato("INFANTIL_ABA") == "Infantil / ABA"
+
+
+def test_criar_evolucao_infantil_aba_com_campos_estruturados_e_prompt(
+    client, usuario_teste, db_session, monkeypatch
+):
+    paciente_id = _criar_paciente_auxiliar(client, usuario_teste)
+    prompts_capturados: list[str] = []
+
+    class FakeProvider:
+        def gerar_texto(self, prompt: str, modelo: str = "qwen2.5:3b") -> str:
+            prompts_capturados.append(prompt)
+            return "Rascunho ABA estruturado."
+
+    monkeypatch.setattr("app.ai.service._default_provider", FakeProvider())
+
+    resp = client.post(
+        "/evolucoes/",
+        json={
+            "paciente_id": paciente_id,
+            "formato_documento": "INFANTIL_ABA",
+            "objetivos_sessao": "Controle inibitório e espera de turno",
+            "recursos_utilizados": "Lança Fichas e cartões visuais",
+            "rotina_sessao": {
+                "agua": "Sim",
+                "lanche": "Não",
+                "banheiro": "Não informado",
+            },
+            "anotacoes_brutas": "Criança manteve boa atenção na atividade com mediação verbal.",
+        },
+    )
+    assert resp.status_code == 200
+    dados = resp.json()
+    assert dados["objetivos_sessao"] == "Controle inibitório e espera de turno"
+    assert dados["recursos_utilizados"] == "Lança Fichas e cartões visuais"
+    assert dados["rotina_sessao"] == {
+        "agua": "Sim",
+        "lanche": "Não",
+        "banheiro": "Não informado",
+    }
+
+    # Verifica que o prompt gerado recebeu os campos estruturados
+    assert len(prompts_capturados) == 1
+    prompt = prompts_capturados[0]
+    assert "Controle inibitório e espera de turno" in prompt
+    assert "Lança Fichas e cartões visuais" in prompt
+    assert "Água: Sim | Lanche: Não | Banheiro: Não informado" in prompt
+
+    # Verifica criptografia em repouso no banco
+    db_session.expire_all()
+    ev_db = (
+        db_session.query(EvolucaoClinica)
+        .filter(EvolucaoClinica.id == uuid.UUID(dados["id"]))
+        .first()
+    )
+    assert ev_db is not None
+    assert ev_db.objetivos_sessao != "Controle inibitório e espera de turno"
+    assert (
+        security.decrypt_text(ev_db.objetivos_sessao)
+        == "Controle inibitório e espera de turno"
+    )
+    assert ev_db.recursos_utilizados != "Lança Fichas e cartões visuais"
+    assert (
+        security.decrypt_text(ev_db.recursos_utilizados)
+        == "Lança Fichas e cartões visuais"
+    )

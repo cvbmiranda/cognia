@@ -16,6 +16,9 @@ def processar_evolucao_em_background(
     formato_documento: str,
     objetivos_terapeuticos: str | None = None,
     session_factory=None,  # Permite trocar a fábrica de sessão nos testes
+    objetivos_sessao: str | None = None,
+    recursos_utilizados: str | None = None,
+    rotina_sessao: dict[str, str] | None = None,
 ) -> None:
     # Abre uma sessão nova e independente só para esta execução em segundo plano
     factory = session_factory or SessionLocal
@@ -40,6 +43,9 @@ def processar_evolucao_em_background(
             formato=formato_documento,
             objetivos_terapeuticos=objetivos_terapeuticos,
             modelo=OLLAMA_MODEL,
+            objetivos_sessao=objetivos_sessao,
+            recursos_utilizados=recursos_utilizados,
+            rotina_sessao=rotina_sessao,
         )
 
         # Atualização condicional no banco: nunca sobrescreve se o status saiu de "Processando" (ex: Finalizado)

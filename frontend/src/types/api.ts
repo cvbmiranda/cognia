@@ -2,6 +2,8 @@ export interface Usuario {
   id: string;
   nome: string;
   email: string;
+  crp: string | null;
+  area_atuacao: string | null;
   ativo: boolean;
   created_at: string;
 }
@@ -10,6 +12,14 @@ export interface UsuarioCreate {
   nome: string;
   email: string;
   senha: string;
+  crp?: string | null;
+  area_atuacao?: string | null;
+}
+
+export interface UsuarioUpdate {
+  nome?: string;
+  crp?: string | null;
+  area_atuacao?: string | null;
 }
 
 export interface LoginResponse {
@@ -22,8 +32,12 @@ export interface Paciente {
   usuario_id: string;
   nome_completo: string;
   telefone: string | null;
+  data_nascimento: string | null;
+  documento_identificacao: string | null;
+  responsavel_legal: string | null;
   queixa_principal: string | null;
   objetivos_terapeuticos: string | null;
+  registro_encerramento: string | null;
   ativo: boolean;
   created_at: string;
   updated_at: string | null;
@@ -32,15 +46,23 @@ export interface Paciente {
 export interface PacienteCreate {
   nome_completo: string;
   telefone?: string | null;
+  data_nascimento?: string | null;
+  documento_identificacao?: string | null;
+  responsavel_legal?: string | null;
   queixa_principal?: string | null;
   objetivos_terapeuticos?: string | null;
+  registro_encerramento?: string | null;
 }
 
 export interface PacienteUpdate {
   nome_completo?: string;
   telefone?: string | null;
+  data_nascimento?: string | null;
+  documento_identificacao?: string | null;
+  responsavel_legal?: string | null;
   queixa_principal?: string | null;
   objetivos_terapeuticos?: string | null;
+  registro_encerramento?: string | null;
   ativo?: boolean;
 }
 
@@ -84,12 +106,23 @@ export type StatusDocumento =
   | "Erro IA"
   | "Finalizado";
 
+export type StatusRotina = "Sim" | "Não" | "Não informado";
+
+export interface RotinaSessao {
+  agua: StatusRotina;
+  lanche: StatusRotina;
+  banheiro: StatusRotina;
+}
+
 export interface Evolucao {
   id: string;
   paciente_id: string;
   agendamento_id: string | null;
   evolucao_retificada_id: string | null;
   anotacoes_brutas: string | null;
+  objetivos_sessao?: string | null;
+  recursos_utilizados?: string | null;
+  rotina_sessao?: RotinaSessao | null;
   rascunho_ia: string | null;
   texto_final: string | null;
   formato_documento: FormatoDocumento;
@@ -104,6 +137,9 @@ export interface EvolucaoCreate {
   paciente_id: string;
   agendamento_id?: string | null;
   anotacoes_brutas: string;
+  objetivos_sessao?: string | null;
+  recursos_utilizados?: string | null;
+  rotina_sessao?: RotinaSessao | null;
   formato_documento?: FormatoDocumento;
 }
 

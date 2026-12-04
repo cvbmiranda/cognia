@@ -58,6 +58,9 @@ export default function PacientesPageClient() {
   const [modalAberto, setModalAberto] = useState(false);
   const [nomeCompleto, setNomeCompleto] = useState("");
   const [telefone, setTelefone] = useState("");
+  const [dataNascimento, setDataNascimento] = useState("");
+  const [documentoIdentificacao, setDocumentoIdentificacao] = useState("");
+  const [responsavelLegal, setResponsavelLegal] = useState("");
   const [queixaPrincipal, setQueixaPrincipal] = useState("");
   const [objetivosTerapeuticos, setObjetivosTerapeuticos] = useState("");
   const [salvando, setSalvando] = useState(false);
@@ -108,6 +111,9 @@ export default function PacientesPageClient() {
   function abrirModal() {
     setNomeCompleto("");
     setTelefone("");
+    setDataNascimento("");
+    setDocumentoIdentificacao("");
+    setResponsavelLegal("");
     setQueixaPrincipal("");
     setObjetivosTerapeuticos("");
     setErroForm(null);
@@ -128,6 +134,9 @@ export default function PacientesPageClient() {
       await pacientesService.criarPaciente({
         nome_completo: nomeCompleto.trim(),
         telefone: telefone.trim() || null,
+        data_nascimento: dataNascimento || null,
+        documento_identificacao: documentoIdentificacao.trim() || null,
+        responsavel_legal: responsavelLegal.trim() || null,
         queixa_principal: queixaPrincipal.trim() || null,
         objetivos_terapeuticos: objetivosTerapeuticos.trim() || null,
       });
@@ -400,7 +409,7 @@ export default function PacientesPageClient() {
           aria-modal="true"
           aria-labelledby="titulo-novo-paciente"
         >
-          <div className="w-full max-w-lg overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
             <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2
@@ -453,21 +462,76 @@ export default function PacientesPageClient() {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="telefone"
-                  className="text-xs font-medium text-[var(--text-2)]"
-                >
-                  Telefone
-                </label>
-                <Input
-                  id="telefone"
-                  placeholder="Ex.: (61) 99999-0000"
-                  value={telefone}
-                  onChange={(e) => setTelefone(e.target.value)}
-                  disabled={salvando}
-                  className={`h-9 ${inputClasses}`}
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="telefone"
+                    className="text-xs font-medium text-[var(--text-2)]"
+                  >
+                    Telefone
+                  </label>
+                  <Input
+                    id="telefone"
+                    placeholder="Ex.: (61) 99999-0000"
+                    value={telefone}
+                    onChange={(e) => setTelefone(e.target.value)}
+                    disabled={salvando}
+                    className={`h-9 ${inputClasses}`}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="data_nascimento"
+                    className="text-xs font-medium text-[var(--text-2)]"
+                  >
+                    Data de nascimento
+                  </label>
+                  <Input
+                    id="data_nascimento"
+                    type="date"
+                    value={dataNascimento}
+                    onChange={(e) => setDataNascimento(e.target.value)}
+                    disabled={salvando}
+                    className={`h-9 tabular-nums ${inputClasses}`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="documento_identificacao"
+                    className="text-xs font-medium text-[var(--text-2)]"
+                  >
+                    CPF / RG
+                  </label>
+                  <Input
+                    id="documento_identificacao"
+                    placeholder="Ex.: 000.000.000-00"
+                    value={documentoIdentificacao}
+                    onChange={(e) => setDocumentoIdentificacao(e.target.value)}
+                    disabled={salvando}
+                    className={`h-9 tabular-nums ${inputClasses}`}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="responsavel_legal"
+                    className="text-xs font-medium text-[var(--text-2)]"
+                  >
+                    Responsável legal (se menor)
+                  </label>
+                  <Input
+                    id="responsavel_legal"
+                    placeholder="Nome do responsável"
+                    value={responsavelLegal}
+                    onChange={(e) => setResponsavelLegal(e.target.value)}
+                    disabled={salvando}
+                    className={`h-9 ${inputClasses}`}
+                  />
+                </div>
               </div>
 
               <div className="space-y-1.5">

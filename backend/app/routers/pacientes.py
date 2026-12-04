@@ -19,13 +19,19 @@ def criar_paciente(
 ):
     queixa_criptografada = security.encrypt_text(paciente.queixa_principal)
     objetivos_criptografados = security.encrypt_text(paciente.objetivos_terapeuticos)
+    documento_criptografado = security.encrypt_text(paciente.documento_identificacao)
+    encerramento_criptografado = security.encrypt_text(paciente.registro_encerramento)
 
     db_paciente = models.Paciente(
         usuario_id=current_user.id,
         nome_completo=paciente.nome_completo,
         telefone=paciente.telefone,
+        data_nascimento=paciente.data_nascimento,
+        documento_identificacao=documento_criptografado,
+        responsavel_legal=paciente.responsavel_legal,
         queixa_principal=queixa_criptografada,
         objetivos_terapeuticos=objetivos_criptografados,
+        registro_encerramento=encerramento_criptografado,
     )
 
     db.add(db_paciente)
@@ -142,8 +148,13 @@ def atualizar_paciente(
     if "ativo" in campos and campos["ativo"] is None:
         raise HTTPException(status_code=422, detail="O campo ativo não pode ser nulo.")
 
-    # Criptografa apenas os campos clínicos que vieram na requisição
-    for campo_sensivel in ("queixa_principal", "objetivos_terapeuticos"):
+    # Criptografa apenas os campos sensíveis que vieram na requisição
+    for campo_sensivel in (
+        "queixa_principal",
+        "objetivos_terapeuticos",
+        "documento_identificacao",
+        "registro_encerramento",
+    ):
         if campo_sensivel in campos:
             campos[campo_sensivel] = security.encrypt_text(campos[campo_sensivel])
 

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
-from app.dependencies import registrar_auditoria
+from app.dependencies import get_current_user, registrar_auditoria
 from app.security import (
     create_access_token,
     create_password_reset_token,
@@ -32,14 +32,69 @@ def criar_usuario(usuario: schemas.UsuarioCreate, db: Session = Depends(get_db))
         raise HTTPException(status_code=400, detail="E-mail já cadastrado.")
 
     novo_usuario = models.Usuario(
-        nome=usuario.nome,
+        nome=usuario.nome.strip(),
         email=usuario.email,
         senha_hash=get_password_hash(usuario.senha),
+        crp=usuario.crp.strip() if usuario.crp and usuario.crp.strip() else None,
+        area_atuacao=(
+            usuario.area_atuacao.strip()
+            if usuario.area_atuacao and usuario.area_atuacao.strip()
+            else None
+        ),
     )
     db.add(novo_usuario)
     db.commit()
     db.refresh(novo_usuario)
     return novo_usuario
+
+
+@router.get("/usuarios/me", response_model=schemas.UsuarioResponse)
+def obter_perfil_usuario(
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    return current_user
+
+
+@router.patch("/usuarios/me", response_model=schemas.UsuarioResponse)
+def atualizar_perfil_usuario(
+    dados: schemas.UsuarioUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    campos = dados.model_dump(exclude_unset=True)
+
+    if "nome" in campos:
+        if not campos["nome"] or not campos["nome"].strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="O campo nome não pode ser vazio.",
+            )
+        current_user.nome = campos["nome"].strip()
+
+    if "crp" in campos:
+        valor_crp = campos["crp"]
+        current_user.crp = (
+            valor_crp.strip() if valor_crp and valor_crp.strip() else None
+        )
+
+    if "area_atuacao" in campos:
+        valor_area = campos["area_atuacao"]
+        current_user.area_atuacao = (
+            valor_area.strip() if valor_area and valor_area.strip() else None
+        )
+
+    db.commit()
+    db.refresh(current_user)
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="ATUALIZAR_PERFIL",
+        tabela_afetada="usuarios",
+        registro_id=str(current_user.id),
+    )
+
+    return current_user
 
 
 @router.post("/login")

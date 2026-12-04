@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import (
@@ -17,12 +18,20 @@ from .models import FormatoDocumento, StatusAgendamento
 class UsuarioBase(BaseModel):
     nome: str
     email: EmailStr
+    crp: str | None = Field(default=None, max_length=40)
+    area_atuacao: str | None = Field(default=None, max_length=120)
 
 
 class UsuarioCreate(UsuarioBase):
     senha: str = Field(
         ..., min_length=6
     )  # Apenas para a criação, nunca retornamos isto
+
+
+class UsuarioUpdate(BaseModel):
+    nome: str | None = None
+    crp: str | None = Field(default=None, max_length=40)
+    area_atuacao: str | None = Field(default=None, max_length=120)
 
 
 class UsuarioResponse(UsuarioBase):
@@ -46,8 +55,12 @@ class RedefinirSenhaRequest(BaseModel):
 class PacienteBase(BaseModel):
     nome_completo: str
     telefone: str | None = None
+    data_nascimento: date | None = None
+    documento_identificacao: str | None = None
+    responsavel_legal: str | None = Field(default=None, max_length=255)
     queixa_principal: str | None = None
     objetivos_terapeuticos: str | None = None
+    registro_encerramento: str | None = None
 
 
 class PacienteCreate(PacienteBase):
@@ -67,8 +80,12 @@ class PacienteResponse(PacienteBase):
 class PacienteUpdate(BaseModel):
     nome_completo: str | None = None
     telefone: str | None = None
+    data_nascimento: date | None = None
+    documento_identificacao: str | None = None
+    responsavel_legal: str | None = Field(default=None, max_length=255)
     queixa_principal: str | None = None
     objetivos_terapeuticos: str | None = None
+    registro_encerramento: str | None = None
     ativo: bool | None = None
 
 
@@ -116,10 +133,22 @@ class AgendamentoUpdate(BaseModel):
 
 
 # --- EVOLUÇÕES CLÍNICAS ---
+StatusRotina = Literal["Sim", "Não", "Não informado"]
+
+
+class RotinaSessao(BaseModel):
+    agua: StatusRotina = "Não informado"
+    lanche: StatusRotina = "Não informado"
+    banheiro: StatusRotina = "Não informado"
+
+
 class EvolucaoCreate(BaseModel):
     paciente_id: UUID
     agendamento_id: UUID | None = None
     anotacoes_brutas: str
+    objetivos_sessao: str | None = None
+    recursos_utilizados: str | None = None
+    rotina_sessao: RotinaSessao | None = None
     formato_documento: FormatoDocumento = FormatoDocumento.LIVRE
 
 
@@ -131,6 +160,9 @@ class EvolucaoResponse(BaseModel):
 
     # Textos que a API vai devolver descriptografados
     anotacoes_brutas: str | None
+    objetivos_sessao: str | None = None
+    recursos_utilizados: str | None = None
+    rotina_sessao: dict[str, str] | None = None
     rascunho_ia: str | None
     texto_final: str | None
 

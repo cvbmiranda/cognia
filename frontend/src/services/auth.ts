@@ -1,5 +1,10 @@
 import { api, clearStoredToken, setStoredToken } from "@/lib/api";
-import type { LoginResponse, Usuario, UsuarioCreate } from "@/types/api";
+import type {
+  LoginResponse,
+  Usuario,
+  UsuarioCreate,
+  UsuarioUpdate,
+} from "@/types/api";
 
 export const AUTH_CHANGE_EVENT = "cognia-auth-change";
 
@@ -59,5 +64,13 @@ export const authService = {
       { token, nova_senha: novaSenha },
       { skipAuth: true }
     );
+  },
+
+  obterPerfil(): Promise<Usuario> {
+    return api.get<Usuario>("/usuarios/me");
+  },
+
+  atualizarPerfil(payload: UsuarioUpdate): Promise<Usuario> {
+    return api.patch<Usuario>("/usuarios/me", payload);
   },
 };

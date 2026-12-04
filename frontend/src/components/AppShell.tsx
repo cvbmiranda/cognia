@@ -1,14 +1,22 @@
 "use client";
 
-import { Suspense, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useEffect,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  AlertCircle,
   Calendar,
   LayoutDashboard,
   Loader2,
   LogOut,
   Menu,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -18,7 +26,11 @@ import { CogniaLogo } from "@/components/CogniaLogo";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
+import { ApiError } from "@/lib/api";
+import { authService } from "@/services/auth";
+import type { Usuario } from "@/types/api";
 
 const navItems = [
   {
@@ -38,10 +50,77 @@ const navItems = [
   },
 ];
 
+const inputClasses =
+  "h-9 rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-1)] placeholder:text-[var(--text-3)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0";
+
 function AppShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { logout } = useAuth();
+  const { logout, isAuthenticated } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Perfil profissional
+  const [perfil, setPerfil] = useState<Usuario | null>(null);
+  const [modalPerfilAberto, setModalPerfilAberto] = useState(false);
+  const [nomePerfil, setNomePerfil] = useState("");
+  const [crpPerfil, setCrpPerfil] = useState("");
+  const [areaPerfil, setAreaPerfil] = useState("");
+  const [salvandoPerfil, setSalvandoPerfil] = useState(false);
+  const [erroPerfil, setErroPerfil] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let ativo = true;
+    authService
+      .obterPerfil()
+      .then((dados) => {
+        if (ativo) setPerfil(dados);
+      })
+      .catch(() => {
+        // Silencioso; não bloqueia a navegação
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [isAuthenticated]);
+
+  function abrirModalPerfil() {
+    setNomePerfil(perfil?.nome ?? "");
+    setCrpPerfil(perfil?.crp ?? "");
+    setAreaPerfil(perfil?.area_atuacao ?? "");
+    setErroPerfil(null);
+    setModalPerfilAberto(true);
+    setMobileMenuOpen(false);
+  }
+
+  async function handleSalvarPerfil(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErroPerfil(null);
+
+    if (!nomePerfil.trim()) {
+      setErroPerfil("O nome completo não pode ficar vazio.");
+      return;
+    }
+
+    setSalvandoPerfil(true);
+    try {
+      const atualizado = await authService.atualizarPerfil({
+        nome: nomePerfil.trim(),
+        crp: crpPerfil.trim() || null,
+        area_atuacao: areaPerfil.trim() || null,
+      });
+      setPerfil(atualizado);
+      setModalPerfilAberto(false);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setErroPerfil(error.detail);
+      } else {
+        setErroPerfil("Não foi possível atualizar o perfil profissional.");
+      }
+    } finally {
+      setSalvandoPerfil(false);
+    }
+  }
 
   return (
     <ProtectedRoute>
@@ -119,7 +198,26 @@ function AppShellInner({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          <div className="space-y-2.5 border-t border-[var(--border)] p-3">
+          <div className="space-y-2 border-t border-[var(--border)] p-3">
+            <button
+              type="button"
+              onClick={abrirModalPerfil}
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left transition-colors hover:bg-[var(--surface-2)] outline-none focus-visible:shadow-[var(--focus-ring)]"
+            >
+              <UserRound
+                className="size-4 shrink-0 text-[var(--text-3)]"
+                strokeWidth={1.75}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-[var(--text-1)]">
+                  {perfil?.nome || "Perfil profissional"}
+                </p>
+                <p className="truncate text-[11px] text-[var(--text-3)]">
+                  {perfil?.crp || "Configurar CRP"}
+                </p>
+              </div>
+            </button>
+
             <ThemeToggle className="w-full" />
 
             <button
@@ -154,6 +252,132 @@ function AppShellInner({ children }: { children: ReactNode }) {
           <main className="flex-1 px-6 py-7 lg:px-10 lg:py-8">{children}</main>
         </div>
       </div>
+
+      {/* Modal Perfil Profissional */}
+      {modalPerfilAberto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-perfil-profissional"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
+              <div>
+                <h2
+                  id="titulo-perfil-profissional"
+                  className="font-display text-lg font-semibold text-[var(--text-1)]"
+                >
+                  Perfil profissional
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--text-3)]">
+                  Dados utilizados na identificação clínica e na exportação em
+                  PDF.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalPerfilAberto(false)}
+                className="rounded-md p-1 text-[var(--text-3)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
+                aria-label="Fechar modal"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarPerfil} className="space-y-4 p-5">
+              {erroPerfil && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]"
+                >
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                  <span>{erroPerfil}</span>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="perfil-nome"
+                  className="text-xs font-medium text-[var(--text-2)]"
+                >
+                  Nome completo *
+                </label>
+                <Input
+                  id="perfil-nome"
+                  value={nomePerfil}
+                  onChange={(e) => setNomePerfil(e.target.value)}
+                  disabled={salvandoPerfil}
+                  className={inputClasses}
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="perfil-crp"
+                  className="text-xs font-medium text-[var(--text-2)]"
+                >
+                  Registro profissional (CRP)
+                </label>
+                <Input
+                  id="perfil-crp"
+                  placeholder="Ex.: CRP 01/12345"
+                  maxLength={40}
+                  value={crpPerfil}
+                  onChange={(e) => setCrpPerfil(e.target.value)}
+                  disabled={salvandoPerfil}
+                  className={inputClasses}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="perfil-area"
+                  className="text-xs font-medium text-[var(--text-2)]"
+                >
+                  Área de atuação
+                </label>
+                <Input
+                  id="perfil-area"
+                  placeholder="Ex.: Psicologia Clínica, Psicologia (ABA)"
+                  maxLength={120}
+                  value={areaPerfil}
+                  onChange={(e) => setAreaPerfil(e.target.value)}
+                  disabled={salvandoPerfil}
+                  className={inputClasses}
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-4">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setModalPerfilAberto(false)}
+                  disabled={salvandoPerfil}
+                  className="rounded-[10px]"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={salvandoPerfil}
+                  className="rounded-[10px]"
+                >
+                  {salvandoPerfil ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      Salvando...
+                    </>
+                  ) : (
+                    "Salvar perfil"
+                  )}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </ProtectedRoute>
   );
 }

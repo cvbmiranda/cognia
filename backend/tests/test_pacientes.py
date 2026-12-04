@@ -221,3 +221,68 @@ def test_atualizar_paciente_de_outro_usuario_retorna_404(client, db_session):
         f"/pacientes/{paciente_alheio.id}", json={"telefone": "61900000000"}
     )
     assert resp.status_code == 404
+
+
+def test_paciente_campos_cfp_criptografados_e_editaveis(
+    client, usuario_teste, db_session
+):
+    resp_create = client.post(
+        "/pacientes/",
+        json={
+            "nome_completo": "Lucas Infantil",
+            "telefone": "61999991111",
+            "data_nascimento": "2018-05-14",
+            "documento_identificacao": "123.456.789-00",
+            "responsavel_legal": "Mariana Silva (Mãe)",
+            "queixa_principal": "Dificuldade de atenção",
+            "objetivos_terapeuticos": "Fortalecer controle inibitório",
+            "registro_encerramento": "Acompanhamento em andamento",
+        },
+    )
+    assert resp_create.status_code == 200
+    criado = resp_create.json()
+    assert criado["data_nascimento"] == "2018-05-14"
+    assert criado["documento_identificacao"] == "123.456.789-00"
+    assert criado["responsavel_legal"] == "Mariana Silva (Mãe)"
+    assert criado["registro_encerramento"] == "Acompanhamento em andamento"
+
+    # Verifica criptografia em repouso no banco
+    paciente_db = (
+        db_session.query(Paciente)
+        .filter(Paciente.id == uuid.UUID(criado["id"]))
+        .first()
+    )
+    assert paciente_db is not None
+    assert paciente_db.documento_identificacao != "123.456.789-00"
+    assert (
+        security.decrypt_text(paciente_db.documento_identificacao) == "123.456.789-00"
+    )
+    assert paciente_db.registro_encerramento != "Acompanhamento em andamento"
+    assert (
+        security.decrypt_text(paciente_db.registro_encerramento)
+        == "Acompanhamento em andamento"
+    )
+
+    # Atualiza encerramento e documento
+    resp_patch = client.patch(
+        f"/pacientes/{criado['id']}",
+        json={
+            "documento_identificacao": "987.654.321-99",
+            "registro_encerramento": "Alta clínica com encaminhamento escolar.",
+        },
+    )
+    assert resp_patch.status_code == 200
+    atualizado = resp_patch.json()
+    assert atualizado["documento_identificacao"] == "987.654.321-99"
+    assert (
+        atualizado["registro_encerramento"]
+        == "Alta clínica com encaminhamento escolar."
+    )
+    assert atualizado["responsavel_legal"] == "Mariana Silva (Mãe)"
+
+    db_session.refresh(paciente_db)
+    assert paciente_db.documento_identificacao != "987.654.321-99"
+    assert (
+        security.decrypt_text(paciente_db.registro_encerramento)
+        == "Alta clínica com encaminhamento escolar."
+    )

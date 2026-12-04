@@ -194,3 +194,17 @@ def test_processar_evolucao_clinica_aceita_ai_provider_injetado():
     assert "Paciente relatou boa evolução." in chamadas[0][0]
     assert "Motivo da consulta / Queixa" in chamadas[0][0]
     assert chamadas[0][1] == "modelo-teste"
+
+
+def test_prompt_infantil_aba_injeta_campos_estruturados_exatos():
+    prompt = InfantilAbaStrategy().construir_prompt(
+        anotacoes_brutas="Criança calma e colaborativa.",
+        objetivos_sessao="Contato visual e controle inibitório",
+        recursos_utilizados="Lança Fichas",
+        rotina_sessao={"agua": "Sim", "lanche": "Não", "banheiro": "Sim"},
+    )
+
+    assert "DADOS ESTRUTURADOS DA SESSÃO" in prompt
+    assert "Objetivos da sessão: Contato visual e controle inibitório" in prompt
+    assert "Recursos utilizados: Lança Fichas" in prompt
+    assert "Água: Sim | Lanche: Não | Banheiro: Sim" in prompt

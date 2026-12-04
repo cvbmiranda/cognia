@@ -135,11 +135,29 @@ def criar_evolucao(
 
     # 2. SALVA AS ANOTAÇÕES PRIMEIRO (Prevenção contra falha da IA)
     anotacoes_cripto = security.encrypt_text(evolucao.anotacoes_brutas)
+    objetivos_sessao_limpo = (
+        evolucao.objetivos_sessao.strip()
+        if evolucao.objetivos_sessao and evolucao.objetivos_sessao.strip()
+        else None
+    )
+    recursos_limpo = (
+        evolucao.recursos_utilizados.strip()
+        if evolucao.recursos_utilizados and evolucao.recursos_utilizados.strip()
+        else None
+    )
+    rotina_dict = (
+        evolucao.rotina_sessao.model_dump()
+        if evolucao.rotina_sessao is not None
+        else None
+    )
 
     nova_evolucao = models.EvolucaoClinica(
         paciente_id=evolucao.paciente_id,
         agendamento_id=evolucao.agendamento_id,
         anotacoes_brutas=anotacoes_cripto,
+        objetivos_sessao=security.encrypt_text(objetivos_sessao_limpo),
+        recursos_utilizados=security.encrypt_text(recursos_limpo),
+        rotina_sessao=rotina_dict,
         rascunho_ia=None,  # Ainda não temos o texto da IA
         formato_documento=evolucao.formato_documento.value,
         status_documento=models.StatusDocumento.PROCESSANDO.value,  # Status temporário
@@ -185,6 +203,9 @@ def criar_evolucao(
         evolucao.anotacoes_brutas,
         evolucao.formato_documento.value,
         objetivos_claros,
+        objetivos_sessao=objetivos_sessao_limpo,
+        recursos_utilizados=recursos_limpo,
+        rotina_sessao=rotina_dict,
     )
 
     # 4. Devolve imediatamente a evolução criada (em milissegundos, sem travar no Ollama)
@@ -342,6 +363,8 @@ def reprocessar_evolucao(
 
     anotacoes_claras = security.decrypt_text(db_evolucao.anotacoes_brutas)
     objetivos_claros = security.decrypt_text(db_paciente.objetivos_terapeuticos)
+    objetivos_sessao_claros = security.decrypt_text(db_evolucao.objetivos_sessao)
+    recursos_claros = security.decrypt_text(db_evolucao.recursos_utilizados)
 
     background_tasks.add_task(
         processar_evolucao_em_background,
@@ -349,6 +372,9 @@ def reprocessar_evolucao(
         anotacoes_claras,
         db_evolucao.formato_documento,
         objetivos_claros,
+        objetivos_sessao=objetivos_sessao_claros,
+        recursos_utilizados=recursos_claros,
+        rotina_sessao=db_evolucao.rotina_sessao,
     )
 
     return serializar_evolucao(db_evolucao)
@@ -507,9 +533,14 @@ def exportar_evolucao_pdf(
         for retif in retificacoes_db
     ]
 
+    profissional_identificacao = (
+        f"{current_user.nome} ({current_user.crp})"
+        if current_user.crp
+        else current_user.nome
+    )
     pdf_bytes = gerar_pdf_evolucao(
         evolucao_id=db_evolucao.id,
-        profissional_nome=current_user.nome,
+        profissional_nome=profissional_identificacao,
         paciente_nome=db_paciente.nome_completo,
         formato_documento=db_evolucao.formato_documento,
         criado_em=db_evolucao.created_at,

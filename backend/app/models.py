@@ -2,9 +2,11 @@ import enum
 import uuid
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -49,6 +51,8 @@ class Usuario(Base):
     nome = Column(String, nullable=False)
     email = Column(String, unique=True, index=True, nullable=False)
     senha_hash = Column(String, nullable=False)
+    crp = Column(String(40), nullable=True)
+    area_atuacao = Column(String(120), nullable=True)
     ativo = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -63,8 +67,12 @@ class Paciente(Base):
     )
     nome_completo = Column(String, nullable=False, index=True)
     telefone = Column(String, nullable=True)
+    data_nascimento = Column(Date, nullable=True)
+    documento_identificacao = Column(Text, nullable=True)  # Criptografado
+    responsavel_legal = Column(String(255), nullable=True)
     queixa_principal = Column(Text, nullable=True)  # Criptografado
     objetivos_terapeuticos = Column(Text, nullable=True)  # Criptografado
+    registro_encerramento = Column(Text, nullable=True)  # Criptografado
     ativo = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -117,6 +125,9 @@ class EvolucaoClinica(Base):
     )
 
     anotacoes_brutas = Column(Text, nullable=False)  # Criptografado
+    objetivos_sessao = Column(Text, nullable=True)  # Criptografado
+    recursos_utilizados = Column(Text, nullable=True)  # Criptografado
+    rotina_sessao = Column(JSON, nullable=True)
     rascunho_ia = Column(Text, nullable=True)  # Criptografado
     texto_final = Column(Text, nullable=True)  # Criptografado
 
