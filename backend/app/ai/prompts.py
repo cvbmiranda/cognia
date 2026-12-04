@@ -1,11 +1,11 @@
 from abc import ABC, abstractmethod
 
 DIRETRIZES_CFP = """DIRETRIZES CLÍNICAS OBRIGATÓRIAS (CFP 06/2019):
-1. 3ª PESSOA E IMPESSOALIDADE: Escreva sempre na 3ª pessoa ("O paciente relatou...", "A pessoa atendida demonstrou...", "Foi acordado..."). Nunca use 1ª pessoa ("eu", "combinamos", "percebi") nem julgamentos morais ou rótulos diagnósticos.
-2. SÍNTESE OBJETIVA (SEM TRANSCRIÇÃO LITERAL): Proibido copiar as anotações brutas palavra por palavra ou transcrever diálogos longos. Sintetize apenas os pontos clinicamente relevantes de forma direta e concisa.
-3. FATO VS. HIPÓTESE E FIDELIDADE: Registre apenas o que foi relatado ou observado nas anotações, sem inverter negações ou intenções. Trate interpretações presentes nas anotações como hipóteses (ex.: "sugere", "aponta possível relação"). NUNCA invente diagnósticos, técnicas, interpretações clínicas ou fatos que não constem nas anotações brutas (ex.: não expanda "técnica de respiração" para "respiração diafragmática"). Preserve exatamente o nome de jogos, testes ou recursos citados nas anotações (ex.: Lança Fichas).
-4. SIGILO E PROTEÇÃO DE TERCEIROS: Referencie terceiros apenas pelo vínculo quando clinicamente relevante (ex.: "familiar", "irmão", "colega de trabalho"), sem expor nomes ou dados desnecessários.
-5. TEXTO LIMPO E SEM FUGA DE INSTRUÇÕES: Retorne apenas texto limpo em português do Brasil, sem introduções ("Aqui está o rascunho:"), sem markdown excessivo (**, ###) e sem emojis. NUNCA copie instruções, explicações entre parênteses ou rótulos internos do prompt na resposta."""
+1. 3ª PESSOA E VOZ IMPESSOAL: Escreva em português natural do Brasil, sempre na 3ª pessoa e voz impessoal ("Foi trabalhado...", "Foram abordadas...", "O paciente relatou..."). Nunca use 1ª pessoa ("eu", "combinamos", "percebi") nem construções vagas como "Trabalharam". Sem julgamentos morais ou rótulos diagnósticos.
+2. SÍNTESE OBJETIVA (SEM TRANSCRIÇÃO LITERAL): Proibido copiar as anotações brutas palavra por palavra ou transcrever diálogos longos. Sintetize apenas os pontos clinicamente relevantes em frases completas e concisas.
+3. FIDELIDADE ESTRITA AOS FATOS: Use exclusivamente fatos presentes nas anotações brutas e nos dados estruturados fornecidos, sem inverter negações ou intenções. Trate interpretações presentes nas anotações como hipóteses ("sugere", "aponta possível relação"). NUNCA invente diagnósticos, técnicas, prazos de retorno, características físicas ou vocais nem conclusões de alcance de objetivos que não estejam escritos nas anotações. Preserve exatamente o nome de jogos, testes ou recursos citados.
+4. SIGILO E PROTEÇÃO DE TERCEIROS: Referencie terceiros apenas pelo vínculo quando clinicamente relevante (ex.: "familiar", "colega de trabalho"), sem expor nomes ou dados desnecessários.
+5. TEXTO LIMPO E SEM DUPLICAÇÃO: Retorne apenas texto limpo em português do Brasil, sem introduções, sem markdown excessivo (**, ###), sem emojis e sem copiar instruções ou rótulos internos do prompt. Nunca repita no A o texto do S/D, nem misture itens do P dentro do D ou S."""
 
 
 def _montar_contexto_objetivos(objetivos_terapeuticos: str | None) -> str:
@@ -16,8 +16,7 @@ def _montar_contexto_objetivos(objetivos_terapeuticos: str | None) -> str:
         "CONTEXTO SILENCIOSO DE REFERÊNCIA (USO RESTRITO): "
         "Os objetivos terapêuticos abaixo servem APENAS como referência silenciosa. "
         "NÃO importe nomes de técnicas, termos ou metas destes objetivos para o texto da sessão "
-        "se eles não aparecerem explicitamente nas Anotações Brutas "
-        '(ex.: se a anotação disser apenas "técnica de respiração", não expanda para "respiração diafragmática").\n'
+        "se eles não aparecerem explicitamente nas Anotações Brutas.\n"
         f"Objetivos Terapêuticos do Paciente: {objetivos_terapeuticos.strip()}\n"
     )
 
@@ -82,25 +81,19 @@ Sintetize as anotações brutas da sessão no formato SOAP em português do Bras
 {DIRETRIZES_CFP}
 
 REGRAS DE PREENCHIMENTO (SEM DUPLICAÇÃO ENTRE SEÇÕES):
-- S (Subjetivo): síntese breve em 3ª pessoa do relato do paciente (queixas, sentimentos, eventos). Não copie as anotações brutas nem inclua combinados futuros.
-- O (Objetivo): apenas observações diretas do profissional (aparência, postura, humor, comportamento na sessão). Se não houver observações explícitas, escreva "Não registrado nas anotações."
-- A (Avaliação): síntese clínica curta articulando S e O como hipótese ou impressão, sem inventar diagnóstico. Se não houver elementos suficientes, escreva "Não registrado nas anotações."
-- P (Plano): encaminhamentos, combinados e condutas para as próximas sessões na 3ª pessoa impessoal (ex.: "Manter registro...", "Foi acordado..."), sem duplicar S ou O.
+- S – Subjetivo: somente queixas, relatos e sentimentos ditos pelo paciente (1 parágrafo curto, sem postura/fala e sem plano).
+- O – Objetivo: somente observações diretas do profissional sobre comportamento, fala, postura, humor ou participação na sessão (1 a 2 frases). PROIBIDO repetir o relato do S. Se não houver nenhuma observação comportamental nas anotações, escreva apenas: "Sem observações comportamentais registradas."
+- A – Avaliação: síntese clínica curta (1 a 2 frases) sobre padrões ou fatores observados, sem inventar diagnóstico. PROIBIDO copiar ou parafrasear o parágrafo inteiro do S. Se não houver elementos suficientes, escreva "Não registrado nas anotações."
+- P – Plano: condutas, temas trabalhados e próximos passos citados nas anotações em 3ª pessoa impessoal, sem inventar tarefas novas nem datas de retorno.
 
-FORMATO EXATO DE SAÍDA:
-S (Subjetivo): <texto>
-O (Objetivo): <texto>
-A (Avaliação): <texto>
-P (Plano): <texto>
+FORMATO EXATO DE SAÍDA (COM UMA LINHA EM BRANCO ENTRE SEÇÕES):
+S – Subjetivo: <texto>
 
---- EXEMPLO ---
-Anotações Brutas: "Paciente chegou tenso hoje. Relatou medo de travar na apresentação com o chefe Carlos e disse que usou técnica de respiração em casa. Combinamos manter o registro de gatilhos até a próxima semana."
-Saída:
-S (Subjetivo): O paciente relatou receio de travar durante apresentação no trabalho junto à liderança e mencionou ter utilizado técnica de respiração em casa.
-O (Objetivo): Apresentou-se tenso durante o atendimento.
-A (Avaliação): O relato e a tensão observada sugerem ansiedade antecipatória associada ao contexto profissional.
-P (Plano): Foi acordado manter o registro de gatilhos até a próxima sessão.
---- FIM DO EXEMPLO ---
+O – Objetivo: <texto>
+
+A – Avaliação: <texto>
+
+P – Plano: <texto>
 
 {contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}
@@ -126,22 +119,16 @@ Sintetize as anotações brutas da sessão no formato DAP em português do Brasi
 {DIRETRIZES_CFP}
 
 REGRAS DE PREENCHIMENTO (SEM DUPLICAÇÃO ENTRE SEÇÕES):
-- D (Dados): síntese objetiva em 3ª pessoa do relato do paciente e das observações diretas do profissional na sessão. Não inclua combinados futuros aqui.
-- A (Avaliação): síntese clínica curta articulando os dados como hipótese ou impressão, sem inventar diagnóstico. Se não houver elementos suficientes, escreva "Não registrado nas anotações."
-- P (Plano): encaminhamentos, combinados e condutas para as próximas sessões na 3ª pessoa impessoal, sem repetir o que já foi escrito em D.
+- D – Dados: redigir em frases completas e coesas (nunca copiar tópicos soltos sem verbo) contendo APENAS o relato e o comportamento observado do paciente; PROIBIDO incluir aqui o que foi conversado como intervenção ou plano futuro.
+- A – Avaliação: síntese analítica do caso e percepções ou reconhecimentos do paciente, sem listar intervenções e sem inventar diagnóstico. Se não houver elementos suficientes, escreva "Não registrado nas anotações."
+- P – Plano: intervenções realizadas na sessão e continuidade prevista nas anotações em 3ª pessoa impessoal, sem repetir frases e sem inventar data de retorno.
 
-FORMATO EXATO DE SAÍDA:
-D (Dados): <texto>
-A (Avaliação): <texto>
-P (Plano): <texto>
+FORMATO EXATO DE SAÍDA (COM UMA LINHA EM BRANCO ENTRE SEÇÕES):
+D – Dados: <texto>
 
---- EXEMPLO ---
-Anotações Brutas: "Paciente chegou irritado após briga com o irmão João e disse ter medo de travar nas conversas. Trabalhamos técnica de respiração na sessão. Combinamos praticar o registro de pensamentos em casa e marquei retorno para quarta."
-Saída:
-D (Dados): O paciente apresentou-se irritado ao relatar conflito com familiar e receio de travar em conversas. Foi realizada técnica de respiração durante a sessão.
-A (Avaliação): Os dados sugerem sobrecarga emocional diante de conflitos interpessoais no ambiente familiar.
-P (Plano): Foi acordada a prática do registro de pensamentos em casa, com retorno agendado para a próxima quarta-feira.
---- FIM DO EXEMPLO ---
+A – Avaliação: <texto>
+
+P – Plano: <texto>
 
 {contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}
@@ -162,16 +149,16 @@ class LivreStrategy(FormatoEvolucaoStrategy):
         contexto = _montar_contexto_objetivos(objetivos_terapeuticos)
         estruturados = _montar_dados_estruturados(objetivos_sessao=objetivos_sessao)
         return f"""Você é um assistente clínico especializado em psicologia.
-Produza uma síntese clínica objetiva das anotações brutas da sessão em texto corrido impessoal na 3ª pessoa, em português do Brasil.
+Produza uma síntese clínica objetiva das anotações brutas da sessão em português natural e técnico, na 3ª pessoa impessoal.
 
 {DIRETRIZES_CFP}
 
 REGRAS DE PREENCHIMENTO:
-- Escreva em texto corrido coeso, entre 4 e 8 linhas, sem tópicos artificiais e sem títulos de seção.
+- Escreva em parágrafo único corrido, entre 4 e 8 linhas, sem tópicos artificiais e sem títulos de seção.
 - Preserve o sentido original das anotações sem copiar frases literalmente e sem adicionar informações ausentes.
 
 FORMATO EXATO DE SAÍDA:
-<parágrafo único em texto corrido>
+<parágrafo único corrido>
 
 {contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}
@@ -197,43 +184,28 @@ Organize as anotações brutas da sessão em uma Ficha Clínica em português do
 {DIRETRIZES_CFP}
 
 REGRAS DE PREENCHIMENTO:
-- Preencha cada seção com um parágrafo claro em 3ª pessoa impessoal, sem duplicar informações entre seções.
+- Construa sempre frases completas em parágrafos claros na 3ª pessoa impessoal (nunca copie tópicos sem verbo das anotações).
+- Não duplique informações entre seções.
 - Se alguma seção não tiver informação nas anotações brutas, escreva exatamente: "Não informado nas anotações da sessão." sem inventar conteúdo.
 
-FORMATO EXATO DE SAÍDA:
-Motivo da consulta / Queixa
+FORMATO EXATO DE SAÍDA (COM UMA LINHA EM BRANCO ENTRE BLOCOS):
+Motivo da consulta / Queixa:
 <parágrafo>
 
-Observações da sessão
+Observações da sessão:
 <parágrafo>
 
-Intervenções realizadas
+Intervenções realizadas:
 <parágrafo>
 
-Evolução do paciente
+Resposta do paciente:
 <parágrafo>
 
-Conduta / Plano terapêutico
+Evolução:
 <parágrafo>
 
---- EXEMPLO ---
-Anotações Brutas: "Paciente relatou dificuldade para dormir por sobrecarga no trabalho. Apresentou fala acelerada e postura agitada. Realizamos psicoeducação sobre rotina noturna. Combinamos iniciar diário do sono até a próxima sessão."
-Saída:
-Motivo da consulta / Queixa
-O paciente relatou dificuldade para dormir associada à sobrecarga no ambiente de trabalho.
-
-Observações da sessão
-Apresentou fala acelerada e postura agitada ao longo do atendimento.
-
-Intervenções realizadas
-Foi realizada psicoeducação sobre organização da rotina noturna.
-
-Evolução do paciente
-Não informado nas anotações da sessão.
-
-Conduta / Plano terapêutico
-Foi acordado iniciar o preenchimento de diário do sono até o próximo atendimento.
---- FIM DO EXEMPLO ---
+Conduta / Plano terapêutico:
+<parágrafo>
 
 {contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}
@@ -264,35 +236,27 @@ Organize as anotações brutas da sessão no formato Infantil / ABA em portuguê
 {DIRETRIZES_CFP}
 
 REGRAS DE PREENCHIMENTO:
-- Objetivos da sessão: informe os objetivos ou, quando não houver o título "Objetivos" nas anotações, extraia diretamente as habilidades trabalhadas citadas (ex.: controle inibitório, contato visual, atenção). Se não houver nada informado, escreva "Não informado nas anotações da sessão."
-- Recursos utilizados: liste os materiais, jogos ou testes citados preservando exatamente seus nomes (ex.: Lança Fichas). Se não constarem nas anotações, escreva "Não informado nas anotações da sessão."
-- Evolução: descreva em 3ª pessoa impessoal o estado geral da criança, engajamento, suporte ou mediação oferecidos e desempenho nas atividades. NÃO inclua aqui o grau de alcance dos objetivos nem informações de água, lanche ou banheiro.
-- Conclusão: informe EXCLUSIVAMENTE o grau de alcance dos objetivos relatado nas anotações (ex.: objetivos alcançados, parcialmente alcançados), sem inventar resultado e sem misturar água, lanche ou banheiro.
+- Objetivos da sessão: informe os objetivos ou, quando não houver título explícito, extraia as habilidades trabalhadas citadas nas anotações. Se não houver nada informado, escreva "Não informado nas anotações da sessão."
+- Recursos utilizados: liste os materiais, jogos ou testes citados preservando exatamente seus nomes. Se não constarem nas anotações, escreva "Não informado nas anotações da sessão."
+- Evolução: descreva em 3ª pessoa impessoal o estado geral, engajamento, suporte ou mediação e desempenho nas atividades. Evite verbos na 3ª pessoa do plural sem sujeito ("Trabalharam"); use voz passiva impessoal ("Foi trabalhado...", "Foram realizadas..."). Não inclua aqui alcance de objetivos nem rotina de água, lanche ou banheiro.
+- Conclusão: seção OBRIGATÓRIA antes de Água. Se as anotações informarem explicitamente o grau de alcance dos objetivos, registre-o aqui. Se NÃO informarem, escreva uma síntese neutra do engajamento/suporte observado ou "Alcance dos objetivos não especificado nas anotações." NUNCA afirme "Objetivos alcançados" por conta própria.
 - Água, Lanche e Banheiro (sem nenhum título extra antes destas três linhas):
-  - Se as anotações indicarem que realizou ("tomou água", "bebeu água", "lanchou", "foi ao banheiro") -> escreva "Sim".
-  - Se as anotações negarem ("não tomou água", "não lanchou", "não foi ao banheiro") -> escreva "Não".
-  - Se não houver menção nas anotações -> escreva "Não informado".
+  - Se indicado positivamente nas anotações ou nos dados estruturados -> escreva "Sim".
+  - Se negado nas anotações ou nos dados estruturados -> escreva "Não".
+  - Se não houver menção -> escreva "Não informado".
 
-FORMATO EXATO DE SAÍDA:
+FORMATO EXATO DE SAÍDA (COM UMA LINHA EM BRANCO ENTRE SEÇÕES):
 Objetivos da sessão: <texto>
+
 Recursos utilizados: <texto>
+
 Evolução: <texto>
+
 Conclusão: <texto>
+
 Água: <Sim | Não | Não informado>
 Lanche: <Sim | Não | Não informado>
 Banheiro: <Sim | Não | Não informado>
-
---- EXEMPLO ---
-Anotações Brutas: "Criança chegou calma e engajada. Trabalhamos controle inibitório e atenção sustentada usando o jogo Lança Fichas, precisando de dicas verbais pontuais para aguardar a vez. Objetivos parcialmente alcançados. Tomou água e não lanchou."
-Saída:
-Objetivos da sessão: Controle inibitório e atenção sustentada.
-Recursos utilizados: Jogo Lança Fichas.
-Evolução: A criança apresentou-se calma e engajada durante a atividade, necessitando de dicas verbais pontuais para aguardar a própria vez.
-Conclusão: Objetivos parcialmente alcançados na sessão.
-Água: Sim
-Lanche: Não
-Banheiro: Não informado
---- FIM DO EXEMPLO ---
 
 {contexto}{estruturados}Anotações Brutas da Sessão Atual:
 {anotacoes_brutas}

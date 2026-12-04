@@ -23,6 +23,7 @@ class OllamaProvider:
             "options": {
                 "temperature": 0.1,  # Quase zero criatividade = foco total nos dados reais
                 "top_p": 0.9,
+                "repeat_penalty": 1.18,
             },
         }
 
