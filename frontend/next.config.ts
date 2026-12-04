@@ -1,11 +1,22 @@
 import type { NextConfig } from "next";
 
+const internalApiUrl = (
+  process.env.INTERNAL_API_URL || "http://localhost:8000"
+).replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   devIndicators: {
     position: "bottom-right",
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api-proxy/:path*",
+        destination: `${internalApiUrl}/:path*`,
+      },
+    ];
   },
   turbopack: {
     rules: {

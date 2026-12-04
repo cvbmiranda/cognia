@@ -1,7 +1,7 @@
 import {
-  API_URL,
   ApiError,
   api,
+  buildApiUrl,
   clearStoredToken,
   getStoredToken,
 } from "@/lib/api";
@@ -88,7 +88,7 @@ export const evolucaoService = {
       headers.set("Authorization", `Bearer ${token}`);
     }
 
-    const response = await fetch(`${API_URL}/evolucoes/${evolucaoId}/pdf`, {
+    const response = await fetch(buildApiUrl(`/evolucoes/${evolucaoId}/pdf`), {
       method: "GET",
       headers,
     });

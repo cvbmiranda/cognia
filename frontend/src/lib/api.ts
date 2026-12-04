@@ -1,5 +1,13 @@
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
+).replace(/\/+$/, "");
+
+export function buildApiUrl(endpoint: string): string {
+  const normalizedEndpoint = endpoint.startsWith("/")
+    ? endpoint
+    : `/${endpoint}`;
+  return `${API_URL}${normalizedEndpoint}`;
+}
 
 export const TOKEN_STORAGE_KEY = "cognia_access_token";
 
@@ -82,7 +90,7 @@ export async function apiRequest<T>(
     }
   }
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await fetch(buildApiUrl(endpoint), {
     ...rest,
     headers,
   });
