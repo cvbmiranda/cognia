@@ -18,11 +18,11 @@ const HIGHLIGHTS = [
   },
   {
     icon: FileText,
-    text: "Formatos clínicos SOAP, DAP e Livre adaptados à sua rotina de atendimento",
+    text: "Formatos clínicos SOAP, DAP, Livre, Ficha Clínica e Infantil / ABA adaptados à sua prática",
   },
   {
     icon: ShieldCheck,
-    text: "Documentos assinados, imutáveis e com trilha cronológica de retificações",
+    text: "Documentos assinados, imutáveis, retificáveis e prontos para exportação em PDF no padrão CFP",
   },
 ];
 
