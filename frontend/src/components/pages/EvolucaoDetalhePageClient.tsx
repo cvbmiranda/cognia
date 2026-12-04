@@ -20,14 +20,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
+import { FORMATOS_OPCOES, obterRotuloFormato } from "@/lib/formatos";
 import { evolucaoService } from "@/services/evolucao";
 import type {
   Evolucao,
   FormatoDocumento,
   StatusDocumento,
 } from "@/types/api";
-
-const FORMATOS: FormatoDocumento[] = ["SOAP", "DAP", "LIVRE"];
 
 const STATUS_BADGE_CLASSES: Record<StatusDocumento, string> = {
   Processando: "bg-[var(--info-bg)] text-[var(--info)]",
@@ -355,7 +354,7 @@ function EvolucaoDetalheContent() {
             </span>
 
             <span className="inline-flex items-center rounded-[7px] bg-[var(--surface-2)] px-2 py-0.5 text-xs font-medium text-[var(--text-2)]">
-              {evolucao.formato_documento}
+              {obterRotuloFormato(evolucao.formato_documento)}
             </span>
 
             <span
@@ -538,9 +537,9 @@ function EvolucaoDetalheContent() {
                   }
                   disabled={reprocessando}
                 >
-                  {FORMATOS.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
+                  {FORMATOS_OPCOES.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.label}
                     </option>
                   ))}
                 </select>
@@ -610,9 +609,9 @@ function EvolucaoDetalheContent() {
                   }
                   disabled={reprocessando}
                 >
-                  {FORMATOS.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
+                  {FORMATOS_OPCOES.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.label}
                     </option>
                   ))}
                 </select>

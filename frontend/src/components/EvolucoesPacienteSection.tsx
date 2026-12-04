@@ -8,6 +8,7 @@ import { AlertCircle, FileText, Loader2, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
+import { FORMATOS_OPCOES, obterRotuloFormato } from "@/lib/formatos";
 import { agendamentosService } from "@/services/agendamentos";
 import { evolucaoService } from "@/services/evolucao";
 import type {
@@ -17,12 +18,6 @@ import type {
   StatusAgendamento,
   StatusDocumento,
 } from "@/types/api";
-
-const FORMATOS: { value: FormatoDocumento; label: string }[] = [
-  { value: "SOAP", label: "SOAP (Subjetivo, Objetivo, Avaliação, Plano)" },
-  { value: "DAP", label: "DAP (Dados, Avaliação, Plano)" },
-  { value: "LIVRE", label: "LIVRE (Texto corrido revisado)" },
-];
 
 const STATUS_FILTRO_OPCOES: { value: StatusDocumento | ""; label: string }[] = [
   { value: "", label: "Todos os status" },
@@ -374,7 +369,7 @@ export function EvolucoesPacienteSection({
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="inline-flex items-center rounded-[7px] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-2)]">
-                          {ev.formato_documento}
+                          {obterRotuloFormato(ev.formato_documento)}
                         </span>
                       </td>
                       <td className="max-w-md px-4 py-3">
@@ -521,7 +516,7 @@ export function EvolucoesPacienteSection({
                     }
                     disabled={criando}
                   >
-                    {FORMATOS.map((f) => (
+                    {FORMATOS_OPCOES.map((f) => (
                       <option key={f.value} value={f.value}>
                         {f.label}
                       </option>

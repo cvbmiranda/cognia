@@ -121,6 +121,8 @@ def obter_resumo_relatorio(
         models.FormatoDocumento.SOAP.value: 0,
         models.FormatoDocumento.DAP.value: 0,
         models.FormatoDocumento.LIVRE.value: 0,
+        models.FormatoDocumento.FICHA_CLINICA.value: 0,
+        models.FormatoDocumento.INFANTIL_ABA.value: 0,
     }
     evolucoes_pendentes: list[schemas.EvolucaoPendenteItem] = []
     total_finalizadas = 0

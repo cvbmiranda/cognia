@@ -1,5 +1,11 @@
 from .ollama_client import OllamaProvider
-from .prompts import DapStrategy, LivreStrategy, SoapStrategy
+from .prompts import (
+    DapStrategy,
+    FichaClinicaStrategy,
+    InfantilAbaStrategy,
+    LivreStrategy,
+    SoapStrategy,
+)
 from .provider import AIProvider
 
 _default_provider: AIProvider = OllamaProvider()
@@ -12,6 +18,10 @@ def _fabricar_strategy(formato: str):
         return SoapStrategy()
     elif formato == "DAP":
         return DapStrategy()
+    elif formato == "FICHA_CLINICA":
+        return FichaClinicaStrategy()
+    elif formato == "INFANTIL_ABA":
+        return InfantilAbaStrategy()
 
     return LivreStrategy()
 

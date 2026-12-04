@@ -142,9 +142,15 @@ def test_relatorio_resumo_agenda_pendencias_uso_ia_e_finalizacao(
     }
     assert ids_ev_pendentes == {str(ev_rascunho.id), str(ev_erro.id)}
 
-    # Uso de IA: 2 SOAP, 2 DAP, 1 LIVRE; 5 total, 3 finalizadas, média (10 + 30) / 2 = 20.0
+    # Uso de IA: 2 SOAP, 2 DAP, 1 LIVRE, 0 FICHA_CLINICA, 0 INFANTIL_ABA; 5 total, 3 finalizadas, média 20.0
     assert dados["uso_ia"] == {
-        "por_formato": {"SOAP": 2, "DAP": 2, "LIVRE": 1},
+        "por_formato": {
+            "SOAP": 2,
+            "DAP": 2,
+            "LIVRE": 1,
+            "FICHA_CLINICA": 0,
+            "INFANTIL_ABA": 0,
+        },
         "total_evolucoes": 5,
         "total_finalizadas": 3,
         "media_taxa_edicao_ia": 20.0,
@@ -250,3 +256,43 @@ def test_relatorio_resumo_isolamento_multi_usuario_e_filtro_periodo(
         ag_a_dez.id
     )
     assert len(dados_a["pendencias"]["evolucoes_pendentes"]) == 1
+
+
+def test_relatorio_resumo_contabiliza_ficha_clinica_e_infantil_aba(
+    client, usuario_teste, db_session
+):
+    paciente = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="Paciente Novos Formatos",
+        ativo=True,
+    )
+    db_session.add(paciente)
+    db_session.flush()
+
+    ev_ficha = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Nota ficha"),
+        texto_final=security.encrypt_text("Final ficha"),
+        formato_documento="FICHA_CLINICA",
+        status_documento="Finalizado",
+        created_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
+        finalizado_em=datetime(2026, 12, 20, 10, 10, tzinfo=UTC),
+    )
+    ev_aba = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Nota aba"),
+        rascunho_ia=security.encrypt_text("Rascunho aba"),
+        formato_documento="INFANTIL_ABA",
+        status_documento="Rascunho",
+        created_at=datetime(2026, 12, 20, 11, 0, tzinfo=UTC),
+    )
+    db_session.add_all([ev_ficha, ev_aba])
+    db_session.flush()
+
+    resp = client.get("/relatorios/resumo")
+    assert resp.status_code == 200
+    uso_ia = resp.json()["uso_ia"]
+    assert uso_ia["por_formato"]["FICHA_CLINICA"] == 1
+    assert uso_ia["por_formato"]["INFANTIL_ABA"] == 1
+    assert uso_ia["total_evolucoes"] == 2
+    assert uso_ia["total_finalizadas"] == 1

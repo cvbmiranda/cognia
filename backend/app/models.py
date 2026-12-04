@@ -25,6 +25,8 @@ class FormatoDocumento(str, enum.Enum):
     SOAP = "SOAP"
     DAP = "DAP"
     LIVRE = "LIVRE"
+    FICHA_CLINICA = "FICHA_CLINICA"
+    INFANTIL_ABA = "INFANTIL_ABA"
 
 
 class StatusDocumento(str, enum.Enum):
@@ -131,7 +133,7 @@ class EvolucaoClinica(Base):
 
     __table_args__ = (
         CheckConstraint(
-            f"formato_documento IN ('{FormatoDocumento.SOAP.value}', '{FormatoDocumento.DAP.value}', '{FormatoDocumento.LIVRE.value}')",
+            f"formato_documento IN ('{FormatoDocumento.SOAP.value}', '{FormatoDocumento.DAP.value}', '{FormatoDocumento.LIVRE.value}', '{FormatoDocumento.FICHA_CLINICA.value}', '{FormatoDocumento.INFANTIL_ABA.value}')",
             name="chk_formato_documento",
         ),
         CheckConstraint(

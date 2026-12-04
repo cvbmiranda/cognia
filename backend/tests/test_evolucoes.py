@@ -11,7 +11,7 @@ from app.models import (
     Usuario,
 )
 from app.services import evolucao_background
-from app.services.pdf_service import _formatar_data_hora
+from app.services.pdf_service import _formatar_data_hora, _formatar_rotulo_formato
 
 
 def _criar_paciente_auxiliar(client, usuario_teste):
@@ -989,3 +989,51 @@ def test_pdf_formata_data_hora_utc_para_fuso_sao_paulo(monkeypatch):
     assert _formatar_data_hora(dt_naive) == "03/12/2026 18:45"
 
     assert _formatar_data_hora(None) == "-"
+
+
+def test_criar_evolucoes_ficha_clinica_e_infantil_aba(
+    client, usuario_teste, monkeypatch
+):
+    paciente_id = _criar_paciente_auxiliar(client, usuario_teste)
+
+    formatos_recebidos: list[str] = []
+
+    def fake_processar_evolucao(*args, **kwargs):
+        formato = kwargs.get("formato") or args[1]
+        formatos_recebidos.append(formato)
+        return f"Rascunho gerado no formato {formato}."
+
+    monkeypatch.setattr(
+        "app.services.evolucao_background.processar_evolucao_clinica",
+        fake_processar_evolucao,
+    )
+
+    for formato in ("FICHA_CLINICA", "INFANTIL_ABA"):
+        resp = client.post(
+            "/evolucoes/",
+            json={
+                "paciente_id": paciente_id,
+                "anotacoes_brutas": f"Anotações de teste para {formato}.",
+                "formato_documento": formato,
+            },
+        )
+        assert resp.status_code == 200
+        dados = resp.json()
+        assert dados["formato_documento"] == formato
+
+        resp_get = client.get(f"/evolucoes/{dados['id']}")
+        assert resp_get.status_code == 200
+        assert resp_get.json()["status_documento"] == "Rascunho"
+        assert (
+            resp_get.json()["rascunho_ia"] == f"Rascunho gerado no formato {formato}."
+        )
+
+    assert formatos_recebidos == ["FICHA_CLINICA", "INFANTIL_ABA"]
+
+
+def test_pdf_rotulos_legiveis_por_formato():
+    assert _formatar_rotulo_formato("SOAP") == "SOAP"
+    assert _formatar_rotulo_formato("DAP") == "DAP"
+    assert _formatar_rotulo_formato("LIVRE") == "Livre"
+    assert _formatar_rotulo_formato("FICHA_CLINICA") == "Ficha Clínica"
+    assert _formatar_rotulo_formato("INFANTIL_ABA") == "Infantil / ABA"

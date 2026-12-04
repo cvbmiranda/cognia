@@ -13,10 +13,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api";
+import {
+  FORMATOS_ORDEM,
+  obterRotuloFormato,
+  obterRotuloFormatoCompleto,
+} from "@/lib/formatos";
 import { relatoriosService } from "@/services/relatorios";
-import type { FormatoDocumento, RelatorioResumo } from "@/types/api";
-
-const FORMATOS_ORDEM: FormatoDocumento[] = ["SOAP", "DAP", "LIVRE"];
+import type { RelatorioResumo } from "@/types/api";
 
 function formatarDataHora(iso: string): string {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -383,7 +386,7 @@ export default function PainelPageClient() {
                               {item.paciente_nome}
                             </p>
                             <p className="text-[11px] tabular-nums text-[var(--text-3)]">
-                              {item.formato_documento} ·{" "}
+                              {obterRotuloFormato(item.formato_documento)} ·{" "}
                               {formatarDataHora(item.criado_em)}
                             </p>
                           </td>
@@ -438,7 +441,7 @@ export default function PainelPageClient() {
                     <div key={formato} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-medium text-[var(--text-1)]">
-                          {formato}
+                          {obterRotuloFormatoCompleto(formato)}
                         </span>
                         <span className="tabular-nums text-[var(--text-2)]">
                           {qtd} ({pct}%)

@@ -20,6 +20,19 @@ _SUBSTITUICOES_TIPOGRAFICAS = str.maketrans(
 )
 
 
+_ROTULOS_FORMATO: dict[str, str] = {
+    "SOAP": "SOAP",
+    "DAP": "DAP",
+    "LIVRE": "Livre",
+    "FICHA_CLINICA": "Ficha Clínica",
+    "INFANTIL_ABA": "Infantil / ABA",
+}
+
+
+def _formatar_rotulo_formato(formato: str) -> str:
+    return _ROTULOS_FORMATO.get(formato.upper(), formato)
+
+
 def _sanitizar_latin1(texto: str) -> str:
     """Normaliza pontuação tipográfica e aplica fallback seguro para Latin-1 no fpdf2."""
     normalizado = texto.translate(_SUBSTITUICOES_TIPOGRAFICAS)
@@ -105,7 +118,7 @@ def gerar_pdf_evolucao(
     meta_linhas = [
         ("Profissional", profissional_nome),
         ("Paciente", paciente_nome),
-        ("Formato", formato_documento),
+        ("Formato", _formatar_rotulo_formato(formato_documento)),
         ("Data de criação", _formatar_data_hora(criado_em)),
         ("Data de finalização", _formatar_data_hora(finalizado_em)),
     ]

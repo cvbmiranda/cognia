@@ -71,7 +71,12 @@ export interface AgendamentoUpdate {
   observacoes?: string | null;
 }
 
-export type FormatoDocumento = "SOAP" | "DAP" | "LIVRE";
+export type FormatoDocumento =
+  | "SOAP"
+  | "DAP"
+  | "LIVRE"
+  | "FICHA_CLINICA"
+  | "INFANTIL_ABA";
 
 export type StatusDocumento =
   | "Processando"
