@@ -1,7 +1,8 @@
 import uuid
+from datetime import UTC, datetime
 
 from app import security
-from app.models import AuditoriaLog, Paciente, Usuario
+from app.models import Agendamento, AuditoriaLog, EvolucaoClinica, Paciente, Usuario
 
 
 def test_criar_paciente_e_registrar_auditoria(client, usuario_teste, db_session):
@@ -286,3 +287,102 @@ def test_paciente_campos_cfp_criptografados_e_editaveis(
         security.decrypt_text(paciente_db.registro_encerramento)
         == "Alta clínica com encaminhamento escolar."
     )
+
+
+def test_excluir_paciente_hibrido_com_rascunho_agendamento_bloqueio_cfp_e_idor(
+    client, usuario_teste, db_session
+):
+    # 1. Paciente sem evolução finalizada (com agendamento + rascunho vinculados) -> 204
+    pac_excluivel = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="Paciente Sem Finalizada",
+        ativo=True,
+    )
+    # 2. Paciente com evolução finalizada -> 409 (guarda legal CFP)
+    pac_protegido = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="Paciente Com Finalizada",
+        ativo=True,
+    )
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dr. Outro Paciente Del",
+        email=f"outro_del_pac_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash",
+        ativo=True,
+    )
+    db_session.add_all([pac_excluivel, pac_protegido, outro_usuario])
+    db_session.flush()
+
+    pac_alheio = Paciente(
+        usuario_id=outro_usuario.id,
+        nome_completo="Paciente Alheio",
+        ativo=True,
+    )
+    db_session.add(pac_alheio)
+    db_session.flush()
+
+    ag = Agendamento(
+        paciente_id=pac_excluivel.id,
+        usuario_id=usuario_teste.id,
+        data_hora_inicio=datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
+        data_hora_fim=datetime(2026, 12, 10, 11, 0, tzinfo=UTC),
+        status="Agendado",
+    )
+    db_session.add(ag)
+    db_session.flush()
+
+    ev_rasc = EvolucaoClinica(
+        paciente_id=pac_excluivel.id,
+        agendamento_id=ag.id,
+        anotacoes_brutas=security.encrypt_text("Rascunho"),
+        formato_documento="SOAP",
+        status_documento="Rascunho",
+    )
+    ev_fin = EvolucaoClinica(
+        paciente_id=pac_protegido.id,
+        anotacoes_brutas=security.encrypt_text("Final"),
+        texto_final=security.encrypt_text("Texto final assinado"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        finalizado_em=datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
+    )
+    db_session.add_all([ev_rasc, ev_fin])
+    db_session.flush()
+
+    pac_excluivel_id = pac_excluivel.id
+    ag_id = ag.id
+    ev_rasc_id = ev_rasc.id
+
+    # Exclusão do paciente sem evolução finalizada (remove rascunho, agendamento e paciente)
+    resp_ok = client.delete(f"/pacientes/{pac_excluivel_id}")
+    assert resp_ok.status_code == 204
+    assert (
+        db_session.query(Paciente).filter(Paciente.id == pac_excluivel_id).first()
+        is None
+    )
+    assert db_session.query(Agendamento).filter(Agendamento.id == ag_id).first() is None
+    assert (
+        db_session.query(EvolucaoClinica)
+        .filter(EvolucaoClinica.id == ev_rasc_id)
+        .first()
+        is None
+    )
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "EXCLUIR_PACIENTE",
+            AuditoriaLog.registro_id == str(pac_excluivel_id),
+            AuditoriaLog.usuario_id == usuario_teste.id,
+        )
+        .first()
+    )
+    assert log is not None
+
+    # Paciente com evolução finalizada -> 409 Conflict
+    resp_cfp = client.delete(f"/pacientes/{pac_protegido.id}")
+    assert resp_cfp.status_code == 409
+    assert "guarda legal" in resp_cfp.json()["detail"].lower()
+
+    # Paciente de outro usuário -> 404 (IDOR)
+    assert client.delete(f"/pacientes/{pac_alheio.id}").status_code == 404

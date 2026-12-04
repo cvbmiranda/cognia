@@ -1187,3 +1187,98 @@ def test_gerar_pdf_evolucao_multipagina_com_unicode_e_campos_cfp():
     assert pdf_bytes.startswith(b"%PDF")
     # Garante que o documento foi efetivamente renderizado em 2 ou mais páginas
     assert pdf_bytes.count(b"/Type /Page\n") + pdf_bytes.count(b"/Type /Page ") >= 2
+
+
+def test_excluir_evolucao_rascunho_erro_bloqueios_e_idor(
+    client, usuario_teste, db_session
+):
+    meu_paciente = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="Paciente Exclusão Evolução",
+        ativo=True,
+    )
+    outro_usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dr. Outro Exclusão",
+        email=f"outro_del_ev_{uuid.uuid4().hex[:8]}@cognia.com",
+        senha_hash="hash",
+        ativo=True,
+    )
+    db_session.add_all([meu_paciente, outro_usuario])
+    db_session.flush()
+
+    paciente_outro = Paciente(
+        usuario_id=outro_usuario.id,
+        nome_completo="Paciente Alheio",
+        ativo=True,
+    )
+    db_session.add(paciente_outro)
+    db_session.flush()
+
+    ev_rascunho = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Rascunho"),
+        rascunho_ia=security.encrypt_text("Texto rascunho"),
+        formato_documento="SOAP",
+        status_documento="Rascunho",
+    )
+    ev_erro = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Erro IA"),
+        formato_documento="DAP",
+        status_documento="Erro IA",
+    )
+    ev_finalizada = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Finalizada"),
+        texto_final=security.encrypt_text("Texto final"),
+        formato_documento="SOAP",
+        status_documento="Finalizado",
+        finalizado_em=datetime(2026, 12, 3, 12, 0, tzinfo=UTC),
+    )
+    ev_processando = EvolucaoClinica(
+        paciente_id=meu_paciente.id,
+        anotacoes_brutas=security.encrypt_text("Processando"),
+        formato_documento="SOAP",
+        status_documento="Processando",
+    )
+    ev_alheia = EvolucaoClinica(
+        paciente_id=paciente_outro.id,
+        anotacoes_brutas=security.encrypt_text("Alheia"),
+        formato_documento="SOAP",
+        status_documento="Rascunho",
+    )
+    db_session.add_all([ev_rascunho, ev_erro, ev_finalizada, ev_processando, ev_alheia])
+    db_session.flush()
+
+    # 1. Rascunho -> 204 + auditoria
+    resp_rasc = client.delete(f"/evolucoes/{ev_rascunho.id}")
+    assert resp_rasc.status_code == 204
+    assert (
+        db_session.query(EvolucaoClinica)
+        .filter(EvolucaoClinica.id == ev_rascunho.id)
+        .first()
+        is None
+    )
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "EXCLUIR_EVOLUCAO_RASCUNHO",
+            AuditoriaLog.registro_id == str(ev_rascunho.id),
+            AuditoriaLog.usuario_id == usuario_teste.id,
+        )
+        .first()
+    )
+    assert log is not None
+    assert str(meu_paciente.id) in (log.detalhes or "")
+
+    # 2. Erro IA -> 204
+    resp_erro = client.delete(f"/evolucoes/{ev_erro.id}")
+    assert resp_erro.status_code == 204
+
+    # 3. Finalizado e Processando -> 409
+    assert client.delete(f"/evolucoes/{ev_finalizada.id}").status_code == 409
+    assert client.delete(f"/evolucoes/{ev_processando.id}").status_code == 409
+
+    # 4. Evolução de outro usuário -> 404 (IDOR)
+    assert client.delete(f"/evolucoes/{ev_alheia.id}").status_code == 404

@@ -43,4 +43,8 @@ export const pacientesService = {
   atualizarPaciente(id: string, dados: PacienteUpdate): Promise<Paciente> {
     return api.patch<Paciente>(`/pacientes/${id}`, dados);
   },
+
+  excluirPaciente(id: string): Promise<void> {
+    return api.delete<void>(`/pacientes/${id}`);
+  },
 };

@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   Loader2,
   Lock,
   RefreshCw,
+  Trash2,
   X,
 } from "lucide-react";
 
@@ -71,6 +72,7 @@ const inputClasses =
 
 function EvolucaoDetalheContent() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const evolucaoId = params.id;
 
   const [evolucao, setEvolucao] = useState<Evolucao | null>(null);
@@ -90,6 +92,8 @@ function EvolucaoDetalheContent() {
     useState(false);
   const [finalizando, setFinalizando] = useState(false);
   const [exportandoPdf, setExportandoPdf] = useState(false);
+  const [confirmarExcluirAberto, setConfirmarExcluirAberto] = useState(false);
+  const [excluindo, setExcluindo] = useState(false);
 
   // Modal Retificação
   const [modalRetificarAberto, setModalRetificarAberto] = useState(false);
@@ -255,6 +259,25 @@ function EvolucaoDetalheContent() {
     }
   }
 
+  async function handleConfirmarExcluir() {
+    if (!evolucao) return;
+    setErro(null);
+    setExcluindo(true);
+    try {
+      await evolucaoService.excluirEvolucao(evolucao.id);
+      router.replace(`/pacientes/${evolucao.paciente_id}`);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setErro(error.detail);
+      } else {
+        setErro("Não foi possível excluir o rascunho. Tente novamente.");
+      }
+      setConfirmarExcluirAberto(false);
+    } finally {
+      setExcluindo(false);
+    }
+  }
+
   async function handleEmitirRetificacao(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!evolucao) return;
@@ -397,6 +420,20 @@ function EvolucaoDetalheContent() {
                   {exportandoPdf ? "Exportando..." : "Exportar PDF"}
                 </Button>
               </>
+            )}
+
+            {(evolucao.status_documento === "Rascunho" ||
+              evolucao.status_documento === "Erro IA") && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmarExcluirAberto(true)}
+                className="h-8 rounded-[10px] px-3 text-xs hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
+              >
+                <Trash2 className="size-3.5" strokeWidth={1.75} />
+                Excluir rascunho
+              </Button>
             )}
 
             {evolucao.status_documento === "Rascunho" && (
@@ -844,6 +881,58 @@ function EvolucaoDetalheContent() {
           </>
         )}
       </div>
+
+      {/* Modal de confirmação de exclusão de rascunho */}
+      {confirmarExcluirAberto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-confirmar-exclusao-rascunho"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <div className="border-b border-[var(--border)] px-5 py-4">
+              <h2
+                id="titulo-confirmar-exclusao-rascunho"
+                className="font-display text-lg font-semibold text-[var(--text-1)]"
+              >
+                Excluir rascunho?
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--text-2)]">
+                Este rascunho ainda não foi assinado e será removido
+                permanentemente do prontuário. Esta ação não pode ser desfeita.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-4">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setConfirmarExcluirAberto(false)}
+                disabled={excluindo}
+                className="rounded-[10px]"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => void handleConfirmarExcluir()}
+                disabled={excluindo}
+                className="rounded-[10px]"
+              >
+                {excluindo ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Excluindo...
+                  </>
+                ) : (
+                  "Excluir rascunho"
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de confirmação de finalização */}
       {confirmarFinalizarAberto && (

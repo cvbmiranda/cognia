@@ -105,6 +105,11 @@ export function EvolucoesPacienteSection({
   const [criando, setCriando] = useState(false);
   const [erroForm, setErroForm] = useState<string | null>(null);
 
+  // Modal Excluir Rascunho
+  const [evolucaoParaExcluir, setEvolucaoParaExcluir] =
+    useState<Evolucao | null>(null);
+  const [excluindoId, setExcluindoId] = useState<string | null>(null);
+
   const modalControlado = modalAbertoExterno !== undefined;
   const modalAberto = modalControlado ? modalAbertoExterno : modalAbertoInterno;
 
@@ -221,6 +226,28 @@ export function EvolucoesPacienteSection({
       }
     } finally {
       setCriando(false);
+    }
+  }
+
+  async function handleConfirmarExcluirEvolucao() {
+    if (!evolucaoParaExcluir) return;
+    setExcluindoId(evolucaoParaExcluir.id);
+    setErro(null);
+    try {
+      await evolucaoService.excluirEvolucao(evolucaoParaExcluir.id);
+      setEvolucoes((prev) =>
+        prev.filter((item) => item.id !== evolucaoParaExcluir.id)
+      );
+      setEvolucaoParaExcluir(null);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setErro(error.detail);
+      } else {
+        setErro("Não foi possível excluir o rascunho. Tente novamente.");
+      }
+      setEvolucaoParaExcluir(null);
+    } finally {
+      setExcluindoId(null);
     }
   }
 
@@ -405,12 +432,24 @@ export function EvolucoesPacienteSection({
                         </p>
                       </td>
                       <td className="px-5 py-3 text-right whitespace-nowrap">
-                        <Link
-                          href={`/evolucoes/${ev.id}`}
-                          className="text-xs font-semibold text-[var(--primary)] underline-offset-4 hover:underline"
-                        >
-                          Abrir
-                        </Link>
+                        <div className="inline-flex items-center gap-3">
+                          <Link
+                            href={`/evolucoes/${ev.id}`}
+                            className="text-xs font-semibold text-[var(--primary)] underline-offset-4 hover:underline"
+                          >
+                            Abrir
+                          </Link>
+                          {(ev.status_documento === "Rascunho" ||
+                            ev.status_documento === "Erro IA") && (
+                            <button
+                              type="button"
+                              onClick={() => setEvolucaoParaExcluir(ev)}
+                              className="text-xs font-medium text-[var(--text-3)] transition-colors hover:text-[var(--danger)]"
+                            >
+                              Excluir
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -482,6 +521,61 @@ export function EvolucoesPacienteSection({
           </div>
         )}
       </section>
+
+      {/* Modal Confirmar Exclusão de Rascunho */}
+      {evolucaoParaExcluir && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-excluir-rascunho-lista"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <div className="border-b border-[var(--border)] px-5 py-4">
+              <h2
+                id="titulo-excluir-rascunho-lista"
+                className="font-display text-lg font-semibold text-[var(--text-1)]"
+              >
+                Excluir rascunho?
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--text-2)]">
+                O registro de{" "}
+                <span className="font-medium tabular-nums text-[var(--text-1)]">
+                  {formatarDataHora(evolucaoParaExcluir.created_at)}
+                </span>{" "}
+                será removido permanentemente do prontuário.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-4">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setEvolucaoParaExcluir(null)}
+                disabled={excluindoId !== null}
+                className="rounded-[10px]"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => void handleConfirmarExcluirEvolucao()}
+                disabled={excluindoId !== null}
+                className="rounded-[10px]"
+              >
+                {excluindoId !== null ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Excluindo...
+                  </>
+                ) : (
+                  "Excluir rascunho"
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Nova Evolução */}
       {modalAberto && (

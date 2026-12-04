@@ -73,4 +73,14 @@ export const authService = {
   atualizarPerfil(payload: UsuarioUpdate): Promise<Usuario> {
     return api.patch<Usuario>("/usuarios/me", payload);
   },
+
+  alterarSenha(
+    senhaAtual: string,
+    novaSenha: string
+  ): Promise<{ message: string }> {
+    return api.post<{ message: string }>("/usuarios/me/alterar-senha", {
+      senha_atual: senhaAtual,
+      nova_senha: novaSenha,
+    });
+  },
 };

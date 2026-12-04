@@ -51,6 +51,11 @@ class RedefinirSenhaRequest(BaseModel):
     nova_senha: str = Field(..., min_length=6)
 
 
+class AlterarSenhaRequest(BaseModel):
+    senha_atual: str
+    nova_senha: str = Field(..., min_length=6)
+
+
 # --- PACIENTES ---
 class PacienteBase(BaseModel):
     nome_completo: str

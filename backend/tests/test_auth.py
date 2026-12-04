@@ -449,3 +449,77 @@ def test_obter_e_atualizar_perfil_profissional_com_auditoria(
     # Nome vazio deve ser rejeitado com 422
     resp_vazio = client.patch("/usuarios/me", json={"nome": "   "})
     assert resp_vazio.status_code == 422
+
+
+def test_alterar_senha_usuario_autenticado_e_validacoes(client_sem_auth, db_session):
+    email = f"alterar_senha_{uuid.uuid4().hex[:8]}@cognia.com"
+    senha_atual = "SenhaAtual123!"
+    nova_senha = "NovaSenhaSegura456!"
+
+    usuario = Usuario(
+        id=uuid.uuid4(),
+        nome="Dr. Alterar Senha",
+        email=email,
+        senha_hash=security.get_password_hash(senha_atual),
+        ativo=True,
+    )
+    db_session.add(usuario)
+    db_session.flush()
+
+    resp_login = client_sem_auth.post(
+        "/login", data={"username": email, "password": senha_atual}
+    )
+    assert resp_login.status_code == 200
+    headers = {"Authorization": f"Bearer {resp_login.json()['access_token']}"}
+
+    # 1. Senha atual errada -> 400
+    resp_errada = client_sem_auth.post(
+        "/usuarios/me/alterar-senha",
+        json={"senha_atual": "Errada999!", "nova_senha": nova_senha},
+        headers=headers,
+    )
+    assert resp_errada.status_code == 400
+
+    # 2. Senha curta (<6) -> 422
+    resp_curta = client_sem_auth.post(
+        "/usuarios/me/alterar-senha",
+        json={"senha_atual": senha_atual, "nova_senha": "12345"},
+        headers=headers,
+    )
+    assert resp_curta.status_code == 422
+
+    # 3. Nova senha igual à atual -> 400
+    resp_igual = client_sem_auth.post(
+        "/usuarios/me/alterar-senha",
+        json={"senha_atual": senha_atual, "nova_senha": senha_atual},
+        headers=headers,
+    )
+    assert resp_igual.status_code == 400
+
+    # 4. Alteração válida -> 200 + auditoria + login com senha nova
+    resp_ok = client_sem_auth.post(
+        "/usuarios/me/alterar-senha",
+        json={"senha_atual": senha_atual, "nova_senha": nova_senha},
+        headers=headers,
+    )
+    assert resp_ok.status_code == 200
+
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "ALTERAR_SENHA",
+            AuditoriaLog.usuario_id == usuario.id,
+        )
+        .first()
+    )
+    assert log is not None
+
+    resp_login_novo = client_sem_auth.post(
+        "/login", data={"username": email, "password": nova_senha}
+    )
+    assert resp_login_novo.status_code == 200
+
+    resp_login_antigo = client_sem_auth.post(
+        "/login", data={"username": email, "password": senha_atual}
+    )
+    assert resp_login_antigo.status_code == 401

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app import models, schemas, security
@@ -174,3 +174,80 @@ def atualizar_paciente(
     )
 
     return serializar_paciente(db_paciente)
+
+
+@router.delete("/{paciente_id}", status_code=status.HTTP_204_NO_CONTENT)
+def excluir_paciente(
+    paciente_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    db_paciente = (
+        db.query(models.Paciente)
+        .filter(
+            models.Paciente.id == paciente_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_paciente:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Paciente não encontrado ou acesso negado.",
+        )
+
+    possui_finalizada = (
+        db.query(models.EvolucaoClinica.id)
+        .filter(
+            models.EvolucaoClinica.paciente_id == paciente_id,
+            models.EvolucaoClinica.status_documento
+            == models.StatusDocumento.FINALIZADO.value,
+        )
+        .first()
+        is not None
+    )
+    if possui_finalizada:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Pacientes com evoluções assinadas devem ser mantidos por guarda legal "
+                "(CFP / Lei 13.787/2018). Utilize a opção Inativar para arquivar o prontuário."
+            ),
+        )
+
+    possui_processando = (
+        db.query(models.EvolucaoClinica.id)
+        .filter(
+            models.EvolucaoClinica.paciente_id == paciente_id,
+            models.EvolucaoClinica.status_documento
+            == models.StatusDocumento.PROCESSANDO.value,
+        )
+        .first()
+        is not None
+    )
+    if possui_processando:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Aguarde o término do processamento da IA antes de excluir este paciente.",
+        )
+
+    # Remove na ordem das Foreign Keys dentro da mesma transação
+    db.query(models.EvolucaoClinica).filter(
+        models.EvolucaoClinica.paciente_id == paciente_id
+    ).delete(synchronize_session=False)
+    db.query(models.Agendamento).filter(
+        models.Agendamento.paciente_id == paciente_id
+    ).delete(synchronize_session=False)
+    db.delete(db_paciente)
+    db.commit()
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="EXCLUIR_PACIENTE",
+        tabela_afetada="pacientes",
+        registro_id=str(paciente_id),
+    )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

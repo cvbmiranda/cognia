@@ -97,6 +97,38 @@ def atualizar_perfil_usuario(
     return current_user
 
 
+@router.post("/usuarios/me/alterar-senha", status_code=status.HTTP_200_OK)
+def alterar_senha_usuario(
+    dados: schemas.AlterarSenhaRequest,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    if not verify_password(dados.senha_atual, current_user.senha_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Senha atual incorreta.",
+        )
+
+    if dados.nova_senha == dados.senha_atual:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A nova senha deve ser diferente da senha atual.",
+        )
+
+    current_user.senha_hash = get_password_hash(dados.nova_senha)
+    db.commit()
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="ALTERAR_SENHA",
+        tabela_afetada="usuarios",
+        registro_id=str(current_user.id),
+    )
+
+    return {"message": "Senha atualizada com sucesso."}
+
+
 @router.post("/login")
 def login(
     form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)

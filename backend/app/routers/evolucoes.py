@@ -565,3 +565,55 @@ def exportar_evolucao_pdf(
             "Content-Disposition": f'attachment; filename="evolucao-{evolucao_id}.pdf"'
         },
     )
+
+
+@router.delete("/evolucoes/{evolucao_id}", status_code=status.HTTP_204_NO_CONTENT)
+def excluir_evolucao_rascunho(
+    evolucao_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.Usuario = Depends(get_current_user),
+):
+    db_evolucao = (
+        db.query(models.EvolucaoClinica)
+        .join(models.Paciente)
+        .filter(
+            models.EvolucaoClinica.id == evolucao_id,
+            models.Paciente.usuario_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not db_evolucao:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Evolução não encontrada ou acesso negado.",
+        )
+
+    if db_evolucao.status_documento == models.StatusDocumento.FINALIZADO.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Evoluções finalizadas são documentos imutáveis e não podem ser excluídas.",
+        )
+
+    if db_evolucao.status_documento == models.StatusDocumento.PROCESSANDO.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Aguarde o término do processamento da IA antes de excluir este rascunho.",
+        )
+
+    paciente_id_str = str(db_evolucao.paciente_id)
+    evolucao_id_str = str(db_evolucao.id)
+
+    db.delete(db_evolucao)
+    db.commit()
+
+    registrar_auditoria(
+        db=db,
+        usuario_id=str(current_user.id),
+        acao="EXCLUIR_EVOLUCAO_RASCUNHO",
+        tabela_afetada="evolucoes_clinicas",
+        registro_id=evolucao_id_str,
+        detalhes=f"paciente_id={paciente_id_str}",
+    )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

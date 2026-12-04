@@ -77,6 +77,10 @@ export const evolucaoService = {
     return api.get<Evolucao[]>(`/evolucoes/${evolucaoId}/retificacoes`);
   },
 
+  excluirEvolucao(evolucaoId: string): Promise<void> {
+    return api.delete<void>(`/evolucoes/${evolucaoId}`);
+  },
+
   async baixarPdfEvolucao(evolucaoId: string): Promise<void> {
     const headers = new Headers();
     const token = getStoredToken();

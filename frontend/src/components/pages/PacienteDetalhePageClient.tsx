@@ -2,14 +2,24 @@
 
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { AlertCircle, ArrowLeft, Loader2, Pencil, Plus, X } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Loader2,
+  Pencil,
+  Plus,
+  ShieldAlert,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { EvolucoesPacienteSection } from "@/components/EvolucoesPacienteSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
+import { evolucaoService } from "@/services/evolucao";
 import { pacientesService } from "@/services/pacientes";
 import type { Paciente, PacienteUpdate } from "@/types/api";
 
@@ -58,12 +68,19 @@ const inputClasses =
 
 function PacienteDetalheContent() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const pacienteId = params.id;
 
   const [paciente, setPaciente] = useState<Paciente | null>(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [alternandoStatus, setAlternandoStatus] = useState(false);
+
+  // Exclusão híbrida (verifica guarda legal CFP)
+  const [possuiFinalizada, setPossuiFinalizada] = useState(false);
+  const [modalExcluirAberto, setModalExcluirAberto] = useState(false);
+  const [excluindoPaciente, setExcluindoPaciente] = useState(false);
+  const [erroExcluir, setErroExcluir] = useState<string | null>(null);
 
   // Controle do modal Nova Evolução a partir do cabeçalho
   const [modalNovaEvolucaoAberto, setModalNovaEvolucaoAberto] = useState(false);
@@ -83,11 +100,19 @@ function PacienteDetalheContent() {
 
   useEffect(() => {
     let ativo = true;
-    pacientesService
-      .obterPaciente(pacienteId)
-      .then((dados) => {
+    Promise.all([
+      pacientesService.obterPaciente(pacienteId),
+      evolucaoService
+        .listarEvolucoesPaciente(pacienteId, {
+          status_documento: "Finalizado",
+          limit: 1,
+        })
+        .catch(() => []),
+    ])
+      .then(([dados, finalizadas]) => {
         if (!ativo) return;
         setPaciente(dados);
+        setPossuiFinalizada(finalizadas.length > 0);
         setErro(null);
       })
       .catch((error) => {
@@ -210,6 +235,24 @@ function PacienteDetalheContent() {
     }
   }
 
+  async function handleConfirmarExcluirPaciente() {
+    if (!paciente) return;
+    setExcluindoPaciente(true);
+    setErroExcluir(null);
+    try {
+      await pacientesService.excluirPaciente(paciente.id);
+      router.replace("/pacientes");
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setErroExcluir(error.detail);
+      } else {
+        setErroExcluir("Não foi possível excluir o paciente. Tente novamente.");
+      }
+    } finally {
+      setExcluindoPaciente(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="mx-auto max-w-[1400px] space-y-6" aria-busy="true">
@@ -327,6 +370,19 @@ function PacienteDetalheContent() {
           <Button
             type="button"
             variant="ghost"
+            onClick={() => {
+              setErroExcluir(null);
+              setModalExcluirAberto(true);
+            }}
+            className="h-9 rounded-[10px] px-3 text-sm hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
+          >
+            <Trash2 className="size-3.5" strokeWidth={1.75} />
+            Excluir
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
             onClick={() => void handleAlternarStatus()}
             disabled={alternandoStatus}
             className="h-9 rounded-[10px] px-3 text-sm"
@@ -414,6 +470,129 @@ function PacienteDetalheContent() {
         onAbrirModalExterno={() => setModalNovaEvolucaoAberto(true)}
         onFecharModalExterno={() => setModalNovaEvolucaoAberto(false)}
       />
+
+      {/* Modal Exclusão Híbrida de Paciente */}
+      {modalExcluirAberto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-excluir-paciente"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            {possuiFinalizada ? (
+              <>
+                <div className="flex items-start gap-3 border-b border-[var(--border)] px-5 py-4">
+                  <ShieldAlert
+                    className="mt-0.5 size-5 shrink-0 text-[var(--warning)]"
+                    strokeWidth={1.75}
+                  />
+                  <div>
+                    <h2
+                      id="titulo-excluir-paciente"
+                      className="font-display text-lg font-semibold text-[var(--text-1)]"
+                    >
+                      Prontuário protegido por guarda legal
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-2)]">
+                      Este paciente possui evoluções clínicas assinadas e não
+                      pode ser excluído permanentemente, conforme as normas do
+                      CFP e a Lei 13.787/2018. Utilize a opção{" "}
+                      <span className="font-semibold text-[var(--text-1)]">
+                        Inativar
+                      </span>{" "}
+                      para arquivar o prontuário.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 px-5 py-4">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setModalExcluirAberto(false)}
+                    className="rounded-[10px]"
+                  >
+                    Fechar
+                  </Button>
+                  {paciente.ativo && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setModalExcluirAberto(false);
+                        void handleAlternarStatus();
+                      }}
+                      className="rounded-[10px]"
+                    >
+                      Inativar prontuário
+                    </Button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="border-b border-[var(--border)] px-5 py-4">
+                  <h2
+                    id="titulo-excluir-paciente"
+                    className="font-display text-lg font-semibold text-[var(--text-1)]"
+                  >
+                    Excluir paciente permanentemente?
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-2)]">
+                    O cadastro de{" "}
+                    <span className="font-semibold text-[var(--text-1)]">
+                      {paciente.nome_completo}
+                    </span>
+                    , os agendamentos vinculados e eventuais rascunhos não
+                    assinados serão removidos de forma permanente. Esta ação não
+                    pode ser desfeita.
+                  </p>
+                </div>
+
+                {erroExcluir && (
+                  <div className="px-5 pt-4">
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3.5 py-2.5 text-xs text-[var(--danger)]"
+                    >
+                      <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                      <span>{erroExcluir}</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 px-5 py-4">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setModalExcluirAberto(false)}
+                    disabled={excluindoPaciente}
+                    className="rounded-[10px]"
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={() => void handleConfirmarExcluirPaciente()}
+                    disabled={excluindoPaciente}
+                    className="rounded-[10px]"
+                  >
+                    {excluindoPaciente ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        Excluindo...
+                      </>
+                    ) : (
+                      "Excluir permanentemente"
+                    )}
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Modal Editar Cadastro */}
       {modalEditarAberto && (
