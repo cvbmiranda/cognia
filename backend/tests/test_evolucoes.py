@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from app import security
 from app.models import (
@@ -11,7 +11,11 @@ from app.models import (
     Usuario,
 )
 from app.services import evolucao_background
-from app.services.pdf_service import _formatar_data_hora, _formatar_rotulo_formato
+from app.services.pdf_service import (
+    _formatar_data_hora,
+    _formatar_rotulo_formato,
+    gerar_pdf_evolucao,
+)
 
 
 def _criar_paciente_auxiliar(client, usuario_teste):
@@ -1102,3 +1106,84 @@ def test_criar_evolucao_infantil_aba_com_campos_estruturados_e_prompt(
         security.decrypt_text(ev_db.recursos_utilizados)
         == "Lança Fichas e cartões visuais"
     )
+
+
+def test_exportar_pdf_com_dados_cfp_profissional_e_paciente(
+    client, usuario_teste, db_session
+):
+    usuario_teste.crp = "CRP 01/12345"
+    usuario_teste.area_atuacao = "Psicologia Clínica — ABA"
+    db_session.flush()
+
+    paciente = Paciente(
+        usuario_id=usuario_teste.id,
+        nome_completo="Pedro Henrique Júnior",
+        data_nascimento=date(2017, 8, 22),
+        documento_identificacao=security.encrypt_text("123.456.789-00"),
+        responsavel_legal="Cláudia Mendes — Mãe",
+        ativo=True,
+    )
+    db_session.add(paciente)
+    db_session.flush()
+
+    ev = EvolucaoClinica(
+        paciente_id=paciente.id,
+        anotacoes_brutas=security.encrypt_text("Anotações da sessão ABA."),
+        texto_final=security.encrypt_text(
+            "Objetivos da sessão: Controle inibitório.\n"
+            "Recursos utilizados: Jogo Lança Fichas.\n"
+            "Evolução: A criança apresentou-se engajada durante a sessão.\n"
+            "Conclusão: Objetivos alcançados.\n"
+            "Água: Sim\nLanche: Não\nBanheiro: Não informado"
+        ),
+        formato_documento="INFANTIL_ABA",
+        status_documento="Finalizado",
+        created_at=datetime(2026, 12, 3, 14, 0, tzinfo=UTC),
+        finalizado_em=datetime(2026, 12, 3, 14, 45, tzinfo=UTC),
+    )
+    db_session.add(ev)
+    db_session.flush()
+
+    resp = client.get(f"/evolucoes/{ev.id}/pdf")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("application/pdf")
+    assert resp.content.startswith(b"%PDF")
+
+    log = (
+        db_session.query(AuditoriaLog)
+        .filter(
+            AuditoriaLog.acao == "EXPORTAR_EVOLUCAO_PDF",
+            AuditoriaLog.registro_id == str(ev.id),
+            AuditoriaLog.usuario_id == usuario_teste.id,
+        )
+        .first()
+    )
+    assert log is not None
+
+
+def test_gerar_pdf_evolucao_multipagina_com_unicode_e_campos_cfp():
+    paragrafo_longo = (
+        "O paciente apresentou evolução consistente ao longo das sessões, "
+        "mantendo engajamento e participação ativa — sem intercorrências clínicas "
+        "relevantes, conforme registrado com “fidelidade” e atenção técnica…\n\n"
+    )
+    texto_multipagina = paragrafo_longo * 35
+
+    pdf_bytes = gerar_pdf_evolucao(
+        evolucao_id=uuid.uuid4(),
+        profissional_nome="Dra. Helena Conceição — Psicóloga",
+        profissional_crp="CRP 06/98765",
+        profissional_area_atuacao="Psicologia Clínica & Neuropsicologia — Infância",
+        paciente_nome="João Vítor Álvares",
+        paciente_data_nascimento=date(2016, 4, 10),
+        paciente_documento="RG 12.345.678-9 — SSP/DF",
+        paciente_responsavel_legal="Patrícia Álvares (Mãe — responsável legal)",
+        formato_documento="FICHA_CLINICA",
+        criado_em=datetime(2026, 12, 3, 15, 0, tzinfo=UTC),
+        finalizado_em=datetime(2026, 12, 3, 15, 30, tzinfo=UTC),
+        texto_final=texto_multipagina,
+    )
+
+    assert pdf_bytes.startswith(b"%PDF")
+    # Garante que o documento foi efetivamente renderizado em 2 ou mais páginas
+    assert pdf_bytes.count(b"/Type /Page\n") + pdf_bytes.count(b"/Type /Page ") >= 2

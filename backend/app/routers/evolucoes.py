@@ -533,15 +533,16 @@ def exportar_evolucao_pdf(
         for retif in retificacoes_db
     ]
 
-    profissional_identificacao = (
-        f"{current_user.nome} ({current_user.crp})"
-        if current_user.crp
-        else current_user.nome
-    )
+    documento_paciente = security.decrypt_text(db_paciente.documento_identificacao)
     pdf_bytes = gerar_pdf_evolucao(
         evolucao_id=db_evolucao.id,
-        profissional_nome=profissional_identificacao,
+        profissional_nome=current_user.nome,
+        profissional_crp=current_user.crp,
+        profissional_area_atuacao=current_user.area_atuacao,
         paciente_nome=db_paciente.nome_completo,
+        paciente_data_nascimento=db_paciente.data_nascimento,
+        paciente_documento=documento_paciente,
+        paciente_responsavel_legal=db_paciente.responsavel_legal,
         formato_documento=db_evolucao.formato_documento,
         criado_em=db_evolucao.created_at,
         finalizado_em=db_evolucao.finalizado_em,

@@ -683,13 +683,72 @@ function EvolucaoDetalheContent() {
               )}
             </button>
 
-            {mostrarAnotacoes && (
-              <div className="border-t border-[var(--border)] bg-[var(--surface-2)]/50 px-5 py-4">
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-2)]">
-                  {evolucao.anotacoes_brutas || "Sem anotações brutas."}
-                </p>
-              </div>
-            )}
+          {mostrarAnotacoes && (
+            <div className="space-y-4 border-t border-[var(--border)] bg-[var(--surface-2)]/50 px-5 py-4">
+              {(evolucao.objetivos_sessao ||
+                evolucao.recursos_utilizados ||
+                evolucao.rotina_sessao) && (
+                <div className="space-y-2.5 border-b border-[var(--border)] pb-3.5 text-xs">
+                  {evolucao.objetivos_sessao && (
+                    <div>
+                      <span className="font-medium text-[var(--text-3)]">
+                        Objetivos da sessão:{" "}
+                      </span>
+                      <span className="text-[var(--text-1)]">
+                        {evolucao.objetivos_sessao}
+                      </span>
+                    </div>
+                  )}
+
+                  {evolucao.recursos_utilizados && (
+                    <div>
+                      <span className="font-medium text-[var(--text-3)]">
+                        Recursos utilizados:{" "}
+                      </span>
+                      <span className="text-[var(--text-1)]">
+                        {evolucao.recursos_utilizados}
+                      </span>
+                    </div>
+                  )}
+
+                  {evolucao.rotina_sessao && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <span className="font-medium text-[var(--text-3)]">
+                        Rotina:
+                      </span>
+                      {(
+                        [
+                          ["Água", evolucao.rotina_sessao.agua],
+                          ["Lanche", evolucao.rotina_sessao.lanche],
+                          ["Banheiro", evolucao.rotina_sessao.banheiro],
+                        ] as const
+                      ).map(([rotulo, valor]) => {
+                        const badgeClass =
+                          valor === "Sim"
+                            ? "bg-[var(--success-bg)] text-[var(--success)]"
+                            : valor === "Não"
+                              ? "bg-[var(--neutral-bg)] text-[var(--neutral-badge)]"
+                              : "bg-[var(--surface)] text-[var(--text-3)] border border-[var(--border)]";
+
+                        return (
+                          <span
+                            key={rotulo}
+                            className={`inline-flex items-center rounded-[7px] px-2 py-0.5 text-[11px] font-medium ${badgeClass}`}
+                          >
+                            {rotulo}: {valor}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-2)]">
+                {evolucao.anotacoes_brutas || "Sem anotações brutas."}
+              </p>
+            </div>
+          )}
           </section>
         )}
 
