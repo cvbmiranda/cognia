@@ -5,12 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Calendar,
+  ChevronRight,
   LayoutDashboard,
   Loader2,
   LogOut,
   Menu,
-  User,
-  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -38,17 +37,22 @@ const navItems = [
     label: "Agenda",
     icon: Calendar,
   },
-  {
-    href: "/perfil",
-    label: "Perfil",
-    icon: User,
-  },
 ];
+
+function obterIniciais(nome?: string | null): string {
+  if (!nome || !nome.trim()) return "PF";
+  const partes = nome.trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
 
 function AppShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { logout, user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const isPerfilActive =
+    pathname === "/perfil" || pathname.startsWith("/perfil/");
 
   return (
     <ProtectedRoute>
@@ -129,21 +133,59 @@ function AppShellInner({ children }: { children: ReactNode }) {
           <div className="space-y-2 border-t border-[var(--border)] p-3">
             <Link
               href="/perfil"
+              aria-current={isPerfilActive ? "page" : undefined}
               onClick={() => setMobileMenuOpen(false)}
-              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left transition-colors hover:bg-[var(--surface-2)] outline-none focus-visible:shadow-[var(--focus-ring)]"
+              className={cn(
+                "group relative flex w-full items-center gap-2.5 rounded-[10px] border px-2.5 py-2 text-left transition-colors outline-none focus-visible:shadow-[var(--focus-ring)]",
+                isPerfilActive
+                  ? "border-[var(--primary)]/30 bg-[var(--primary-soft)] text-[var(--primary)] before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-[var(--primary)]"
+                  : "border-transparent hover:border-[var(--border)] hover:bg-[var(--surface-2)]"
+              )}
             >
-              <UserRound
-                className="size-4 shrink-0 text-[var(--text-3)]"
-                strokeWidth={1.75}
-              />
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-full font-display text-xs font-semibold",
+                  isPerfilActive
+                    ? "bg-[var(--primary)] text-[var(--on-primary)]"
+                    : "bg-[var(--primary-soft)] text-[var(--primary)]"
+                )}
+              >
+                {obterIniciais(user?.nome)}
+              </span>
+
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-[var(--text-1)]">
+                <p
+                  className={cn(
+                    "truncate text-xs font-semibold",
+                    isPerfilActive
+                      ? "text-[var(--primary)]"
+                      : "text-[var(--text-1)]"
+                  )}
+                >
                   {user?.nome || "Perfil profissional"}
                 </p>
-                <p className="truncate text-[11px] text-[var(--text-3)]">
+                <p
+                  className={cn(
+                    "truncate text-[11px]",
+                    isPerfilActive
+                      ? "text-[var(--primary)]/80"
+                      : "text-[var(--text-3)]"
+                  )}
+                >
                   {user?.crp || "Configurar CRP"}
                 </p>
               </div>
+
+              <ChevronRight
+                className={cn(
+                  "size-4 shrink-0 transition-transform group-hover:translate-x-0.5",
+                  isPerfilActive
+                    ? "text-[var(--primary)]"
+                    : "text-[var(--text-3)] group-hover:text-[var(--text-2)]"
+                )}
+                strokeWidth={1.75}
+              />
             </Link>
 
             <ThemeToggle className="w-full" />

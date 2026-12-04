@@ -1,14 +1,16 @@
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
   Loader2,
+  MoreHorizontal,
   Pencil,
   Plus,
+  Power,
   ShieldAlert,
   Trash2,
   X,
@@ -76,11 +78,42 @@ function PacienteDetalheContent() {
   const [erro, setErro] = useState<string | null>(null);
   const [alternandoStatus, setAlternandoStatus] = useState(false);
 
+  // Menu dropdown de ações secundárias/destrutivas do cabeçalho
+  const [menuAcoesAberto, setMenuAcoesAberto] = useState(false);
+  const menuAcoesRef = useRef<HTMLDivElement | null>(null);
+
   // Exclusão híbrida (verifica guarda legal CFP)
   const [possuiFinalizada, setPossuiFinalizada] = useState(false);
   const [modalExcluirAberto, setModalExcluirAberto] = useState(false);
   const [excluindoPaciente, setExcluindoPaciente] = useState(false);
   const [erroExcluir, setErroExcluir] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!menuAcoesAberto) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuAcoesAberto(false);
+      }
+    }
+
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        menuAcoesRef.current &&
+        !menuAcoesRef.current.contains(event.target as Node)
+      ) {
+        setMenuAcoesAberto(false);
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [menuAcoesAberto]);
 
   // Controle do modal Nova Evolução a partir do cabeçalho
   const [modalNovaEvolucaoAberto, setModalNovaEvolucaoAberto] = useState(false);
@@ -365,32 +398,8 @@ function PacienteDetalheContent() {
           </div>
         </div>
 
-        {/* Hierarquia inequívoca: Ghost / Secondary / Primary */}
+        {/* Hierarquia limpa: Editar cadastro + Nova evolução + Menu (⋯) */}
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              setErroExcluir(null);
-              setModalExcluirAberto(true);
-            }}
-            className="h-9 rounded-[10px] px-3 text-sm hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
-          >
-            <Trash2 className="size-3.5" strokeWidth={1.75} />
-            Excluir
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => void handleAlternarStatus()}
-            disabled={alternandoStatus}
-            className="h-9 rounded-[10px] px-3 text-sm"
-          >
-            {alternandoStatus && <Loader2 className="size-3.5 animate-spin" />}
-            {paciente.ativo ? "Inativar" : "Reativar"}
-          </Button>
-
           <Button
             type="button"
             variant="secondary"
@@ -409,6 +418,66 @@ function PacienteDetalheContent() {
             <Plus className="size-4" strokeWidth={2} />
             Nova evolução
           </Button>
+
+          <div ref={menuAcoesRef} className="relative">
+            <button
+              type="button"
+              aria-label="Mais ações do prontuário"
+              aria-haspopup="menu"
+              aria-expanded={menuAcoesAberto}
+              onClick={() => setMenuAcoesAberto((aberto) => !aberto)}
+              className="inline-flex size-9 items-center justify-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-2)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-1)] outline-none focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)]"
+            >
+              <MoreHorizontal className="size-4" strokeWidth={1.75} />
+            </button>
+
+            {menuAcoesAberto && (
+              <div
+                role="menu"
+                className="absolute top-full right-0 z-30 mt-1.5 min-w-[196px] rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-1"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={alternandoStatus}
+                  onClick={() => {
+                    setMenuAcoesAberto(false);
+                    void handleAlternarStatus();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-xs font-medium text-[var(--text-1)] transition-colors hover:bg-[var(--surface-2)] disabled:opacity-50 outline-none focus-visible:bg-[var(--surface-2)]"
+                >
+                  {alternandoStatus ? (
+                    <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                  ) : (
+                    <Power
+                      className="size-3.5 shrink-0 text-[var(--text-3)]"
+                      strokeWidth={1.75}
+                    />
+                  )}
+                  <span>{paciente.ativo ? "Inativar" : "Reativar"}</span>
+                </button>
+
+                <div
+                  role="separator"
+                  className="my-1 h-px bg-[var(--border)]"
+                />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuAcoesAberto(false);
+                    setErroExcluir(null);
+                    setModalExcluirAberto(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-xs font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-bg)] outline-none focus-visible:bg-[var(--danger-bg)]"
+                >
+                  <Trash2 className="size-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>Excluir paciente</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

@@ -3,7 +3,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, FileText, Loader2, Plus, X } from "lucide-react";
+import {
+  AlertCircle,
+  FileText,
+  Loader2,
+  MoreHorizontal,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,10 +113,50 @@ export function EvolucoesPacienteSection({
   const [criando, setCriando] = useState(false);
   const [erroForm, setErroForm] = useState<string | null>(null);
 
-  // Modal Excluir Rascunho
+  // Menu popover da linha + Modal Excluir Rascunho
+  const [menuAberto, setMenuAberto] = useState<{
+    evolucao: Evolucao;
+    top: number;
+    right: number;
+  } | null>(null);
   const [evolucaoParaExcluir, setEvolucaoParaExcluir] =
     useState<Evolucao | null>(null);
   const [excluindoId, setExcluindoId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!menuAberto) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuAberto(null);
+      }
+    }
+
+    function handlePointerDown(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest("[data-evolucao-menu-popover]") ||
+        target?.closest("[data-evolucao-menu-trigger]")
+      ) {
+        return;
+      }
+      setMenuAberto(null);
+    }
+
+    function handleScroll() {
+      setMenuAberto(null);
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("scroll", handleScroll, true);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [menuAberto]);
 
   const modalControlado = modalAbertoExterno !== undefined;
   const modalAberto = modalControlado ? modalAbertoExterno : modalAbertoInterno;
@@ -435,7 +483,7 @@ export function EvolucoesPacienteSection({
                         <div className="inline-flex items-center gap-3">
                           <Link
                             href={`/evolucoes/${ev.id}`}
-                            className="text-xs font-semibold text-[var(--primary)] underline-offset-4 hover:underline"
+                            className="inline-flex items-center rounded-md px-1.5 py-1 text-xs font-semibold text-[var(--primary)] underline-offset-4 hover:underline"
                           >
                             Abrir
                           </Link>
@@ -443,10 +491,29 @@ export function EvolucoesPacienteSection({
                             ev.status_documento === "Erro IA") && (
                             <button
                               type="button"
-                              onClick={() => setEvolucaoParaExcluir(ev)}
-                              className="text-xs font-medium text-[var(--text-3)] transition-colors hover:text-[var(--danger)]"
+                              data-evolucao-menu-trigger
+                              aria-label="Mais ações"
+                              aria-haspopup="menu"
+                              aria-expanded={menuAberto?.evolucao.id === ev.id}
+                              onClick={(event) => {
+                                if (menuAberto?.evolucao.id === ev.id) {
+                                  setMenuAberto(null);
+                                  return;
+                                }
+                                const rect =
+                                  event.currentTarget.getBoundingClientRect();
+                                setMenuAberto({
+                                  evolucao: ev,
+                                  top: rect.bottom + 6,
+                                  right: window.innerWidth - rect.right,
+                                });
+                              }}
+                              className="inline-flex size-7 items-center justify-center rounded-[8px] text-[var(--text-3)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--text-1)] outline-none focus-visible:shadow-[var(--focus-ring)]"
                             >
-                              Excluir
+                              <MoreHorizontal
+                                className="size-4"
+                                strokeWidth={1.75}
+                              />
                             </button>
                           )}
                         </div>
@@ -521,6 +588,30 @@ export function EvolucoesPacienteSection({
           </div>
         )}
       </section>
+
+      {/* Menu popover de ações da linha */}
+      {menuAberto && (
+        <div
+          data-evolucao-menu-popover
+          role="menu"
+          style={{ top: menuAberto.top, right: menuAberto.right }}
+          className="fixed z-40 min-w-[176px] rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-1"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const alvo = menuAberto.evolucao;
+              setMenuAberto(null);
+              setEvolucaoParaExcluir(alvo);
+            }}
+            className="flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-xs font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-bg)] outline-none focus-visible:bg-[var(--danger-bg)]"
+          >
+            <Trash2 className="size-3.5 shrink-0" strokeWidth={1.75} />
+            <span>Excluir rascunho</span>
+          </button>
+        </div>
+      )}
 
       {/* Modal Confirmar Exclusão de Rascunho */}
       {evolucaoParaExcluir && (
