@@ -57,11 +57,11 @@ function AppShellInner({ children }: { children: ReactNode }) {
         {/* Sidebar fixa (240px) */}
         <aside
           className={cn(
-            "fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] transition-transform duration-200 lg:static lg:translate-x-0",
+            "fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
             mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
           )}
         >
-          <div className="flex h-16 items-center justify-between border-b border-[var(--border)] px-4">
+          <div className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--border)] px-4">
             <Link
               href="/pacientes"
               className="block rounded-md outline-none focus-visible:shadow-[var(--focus-ring)]"
@@ -83,13 +83,16 @@ function AppShellInner({ children }: { children: ReactNode }) {
           </div>
 
           <nav
-            className="flex-1 space-y-1 px-3 py-4"
+            className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
             aria-label="Navegação principal"
           >
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+                pathname === item.href ||
+                pathname.startsWith(`${item.href}/`) ||
+                (item.href === "/pacientes" &&
+                  pathname.startsWith("/evolucoes"));
 
               return (
                 <Link
