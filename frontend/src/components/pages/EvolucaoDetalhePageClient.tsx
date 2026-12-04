@@ -30,10 +30,10 @@ import type {
 const FORMATOS: FormatoDocumento[] = ["SOAP", "DAP", "LIVRE"];
 
 const STATUS_BADGE_CLASSES: Record<StatusDocumento, string> = {
-  Processando: "bg-sky-50 text-sky-800",
-  Rascunho: "bg-amber-50 text-amber-800",
-  Finalizado: "bg-[#F0F2F0] text-[#1E3A34]",
-  "Erro IA": "bg-[#FEF3F2] text-[#B42318]",
+  Processando: "bg-[var(--info-bg)] text-[var(--info)]",
+  Rascunho: "bg-[var(--accent-soft)] text-[var(--accent)]",
+  Finalizado: "bg-[var(--success-bg)] text-[var(--success)]",
+  "Erro IA": "bg-[var(--danger-bg)] text-[var(--danger)]",
 };
 
 function formatarDataHora(iso: string | null): string {
@@ -46,6 +46,29 @@ function formatarDataHora(iso: string | null): string {
     minute: "2-digit",
   }).format(new Date(iso));
 }
+
+function formatarCarimboAssinatura(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const data = new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(d);
+  const hora = new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d);
+  return `${data} às ${hora}`;
+}
+
+function formatarTaxaEdicao(valor: number | null | undefined): string | null {
+  if (valor === null || valor === undefined) return null;
+  return `${valor.toFixed(1).replace(".", ",")}%`;
+}
+
+const inputClasses =
+  "rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-1)] placeholder:text-[var(--text-3)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0";
 
 function EvolucaoDetalheContent() {
   const params = useParams<{ id: string }>();
@@ -267,23 +290,27 @@ function EvolucaoDetalheContent() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl space-y-6" aria-busy="true">
-        <div className="h-4 w-44 animate-pulse rounded bg-[#ECECE7]" />
+      <div className="mx-auto max-w-[680px] space-y-6 py-4" aria-busy="true">
+        <div className="h-4 w-40 animate-pulse rounded bg-[var(--surface-2)]" />
         <div className="space-y-2">
-          <div className="h-7 w-56 animate-pulse rounded bg-[#ECECE7]" />
-          <div className="h-4 w-72 animate-pulse rounded bg-[#F2F2EE]" />
+          <div className="h-7 w-56 animate-pulse rounded bg-[var(--surface-2)]" />
+          <div className="h-4 w-72 animate-pulse rounded bg-[var(--surface-2)]" />
         </div>
-        <div className="h-72 animate-pulse rounded-lg border border-[#E5E5E0] bg-white" />
+        <div className="space-y-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-8">
+          <div className="h-4 w-full animate-pulse rounded bg-[var(--surface-2)]" />
+          <div className="h-4 w-11/12 animate-pulse rounded bg-[var(--surface-2)]" />
+          <div className="h-4 w-4/5 animate-pulse rounded bg-[var(--surface-2)]" />
+        </div>
       </div>
     );
   }
 
   if (!evolucao) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="mx-auto max-w-[680px] space-y-4">
         <Link
           href="/pacientes"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#71717A] transition-colors hover:text-[#18181B]"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-3)] transition-colors hover:text-[var(--text-1)]"
         >
           <ArrowLeft className="size-3.5" />
           Voltar para pacientes
@@ -291,7 +318,7 @@ function EvolucaoDetalheContent() {
 
         <div
           role="alert"
-          className="flex items-center gap-2.5 rounded-lg border border-[#B42318]/25 bg-white px-5 py-4 text-sm text-[#B42318]"
+          className="flex items-center gap-2.5 rounded-[14px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-5 py-4 text-sm text-[var(--danger)]"
         >
           <AlertCircle className="size-4 shrink-0" />
           <span>{erro ?? "Evolução clínica não encontrada."}</span>
@@ -300,443 +327,483 @@ function EvolucaoDetalheContent() {
     );
   }
 
+  const taxaEdicaoFormatada = formatarTaxaEdicao(evolucao.taxa_edicao_ia);
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      {/* Navegação superior */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href={`/pacientes/${evolucao.paciente_id}`}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#71717A] transition-colors hover:text-[#18181B]"
-        >
-          <ArrowLeft className="size-3.5" />
-          Voltar ao prontuário
-        </Link>
+    <div>
+      {/* Barra contextual sticky no topo */}
+      <div className="sticky top-0 z-10 -mx-6 -mt-7 mb-6 min-h-[56px] border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2.5 lg:-mx-10 lg:-mt-8 lg:px-10">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href={`/pacientes/${evolucao.paciente_id}`}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-2)] transition-colors hover:text-[var(--text-1)]"
+            >
+              <ArrowLeft className="size-3.5" />
+              Prontuário
+            </Link>
 
-        {evolucao.evolucao_retificada_id && (
-          <Link
-            href={`/evolucoes/${evolucao.evolucao_retificada_id}`}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E3A34] underline-offset-4 hover:underline"
-          >
-            <GitBranch className="size-3.5" />
-            Ver evolução original retificada
-          </Link>
-        )}
-      </div>
+            <span
+              className="h-4 w-px bg-[var(--border)]"
+              aria-hidden="true"
+            />
 
-      {/* Cabeçalho documental */}
-      <header className="space-y-2 border-b border-[#E5E5E0] pb-5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#18181B]">
-            {evolucao.evolucao_retificada_id
-              ? "Retificação de evolução clínica"
-              : "Evolução clínica"}
-          </h1>
+            <span className="font-display text-sm font-semibold text-[var(--text-1)]">
+              {evolucao.evolucao_retificada_id
+                ? "Retificação"
+                : "Evolução clínica"}
+            </span>
 
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[evolucao.status_documento]}`}
-          >
-            {evolucao.status_documento === "Processando" && (
-              <Loader2 className="size-3 animate-spin" />
+            <span className="inline-flex items-center rounded-[7px] bg-[var(--surface-2)] px-2 py-0.5 text-xs font-medium text-[var(--text-2)]">
+              {evolucao.formato_documento}
+            </span>
+
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[evolucao.status_documento]}`}
+            >
+              {evolucao.status_documento === "Processando" && (
+                <Loader2 className="size-3 animate-spin" />
+              )}
+              {evolucao.status_documento}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {evolucao.status_documento === "Finalizado" && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={abrirModalRetificacao}
+                  className="h-8 rounded-[10px] px-3 text-xs"
+                >
+                  <GitBranch className="size-3.5" strokeWidth={1.75} />
+                  Emitir retificação
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleExportarPdf()}
+                  disabled={exportandoPdf}
+                  className="h-8 rounded-[10px] px-3 text-xs"
+                >
+                  {exportandoPdf ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <Download className="size-3.5" strokeWidth={1.75} />
+                  )}
+                  {exportandoPdf ? "Exportando..." : "Exportar PDF"}
+                </Button>
+              </>
             )}
-            {evolucao.status_documento}
-          </span>
 
-          <span className="inline-flex items-center rounded bg-[#F2F2EE] px-2 py-0.5 text-xs font-medium text-[#52525B]">
-            {evolucao.formato_documento}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#71717A]">
-          <span className="tabular-nums">
-            Criada em {formatarDataHora(evolucao.created_at)}
-          </span>
-          {evolucao.modelo_ia && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>Modelo: {evolucao.modelo_ia}</span>
-            </>
-          )}
-          {evolucao.finalizado_em && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">
-                Finalizada em {formatarDataHora(evolucao.finalizado_em)}
-              </span>
-            </>
-          )}
-        </div>
-      </header>
-
-      {erro && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border border-[#B42318]/25 bg-white px-4 py-3 text-sm text-[#B42318]"
-        >
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          <span>{erro}</span>
-        </div>
-      )}
-
-      {/* ESTADO: PROCESSANDO */}
-      {evolucao.status_documento === "Processando" && (
-        <section className="rounded-lg border border-[#E5E5E0] bg-white px-6 py-8">
-          <div className="flex items-start gap-3">
-            <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-[#1E3A34]" />
-            <div className="space-y-1">
-              <h2 className="text-sm font-semibold text-[#18181B]">
-                Gerando rascunho clínico...
-              </h2>
-              <p className="max-w-xl text-sm leading-relaxed text-[#52525B]">
-                Suas anotações brutas estão salvas com segurança. Esta página é
-                atualizada automaticamente assim que o rascunho estiver
-                disponível para revisão.
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ESTADO: ERRO IA */}
-      {evolucao.status_documento === "Erro IA" && (
-        <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
-          <div className="border-b border-[#E5E5E0] border-l-2 border-l-[#B42318] bg-[#FEF3F2]/50 px-5 py-3.5">
-            <h2 className="text-sm font-semibold text-[#B42318]">
-              Não foi possível gerar o rascunho automaticamente
-            </h2>
-            <p className="mt-0.5 text-xs leading-relaxed text-[#52525B]">
-              Suas anotações originais permanecem preservadas. Tente reprocessar
-              o rascunho ou redija o texto final manualmente abaixo.
-            </p>
-          </div>
-
-          <div className="space-y-5 p-5">
-            <div className="flex flex-wrap items-center gap-2.5 rounded-md border border-[#E5E5E0] bg-[#FAFAF8] px-3.5 py-2.5">
-              <label
-                htmlFor="formato-retry"
-                className="text-xs font-medium text-[#52525B]"
-              >
-                Formato para reprocessamento
-              </label>
-              <select
-                id="formato-retry"
-                className="h-8 rounded-md border border-[#E5E5E0] bg-white px-2.5 text-xs text-[#18181B] outline-none focus-visible:border-[#1E3A34] focus-visible:ring-2 focus-visible:ring-[#1E3A34]/20"
-                value={formatoReprocessar}
-                onChange={(e) =>
-                  setFormatoReprocessar(e.target.value as FormatoDocumento)
-                }
-                disabled={reprocessando}
-              >
-                {FORMATOS.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-
+            {evolucao.status_documento === "Rascunho" && (
               <Button
                 type="button"
-                variant="outline"
                 size="sm"
-                onClick={() => void handleReprocessar()}
-                disabled={reprocessando}
-                className="h-8 rounded-md border-[#E5E5E0] bg-white text-xs font-medium text-[#18181B] hover:bg-[#F7F7F5]"
+                onClick={() => setConfirmarFinalizarAberto(true)}
+                disabled={!textoEdicao.trim()}
+                className="h-8 rounded-[10px] px-3.5 text-xs"
               >
-                {reprocessando ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-3.5" />
-                )}
-                Tentar novamente
+                Finalizar evolução
               </Button>
+            )}
+
+            {evolucao.status_documento === "Erro IA" && textoEdicao.trim() && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setConfirmarFinalizarAberto(true)}
+                className="h-8 rounded-[10px] px-3.5 text-xs"
+              >
+                Finalizar evolução
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Coluna centralizada de leitura clínica (max 680px) */}
+      <div className="mx-auto max-w-[680px] space-y-6">
+        {/* Cabeçalho documental */}
+        <header className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="font-display text-[26px] leading-tight font-semibold tracking-[-0.02em] text-[var(--text-1)]">
+              {evolucao.evolucao_retificada_id
+                ? "Retificação de evolução clínica"
+                : "Evolução clínica"}
+            </h1>
+
+            {evolucao.evolucao_retificada_id && (
+              <Link
+                href={`/evolucoes/${evolucao.evolucao_retificada_id}`}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] underline-offset-4 hover:underline"
+              >
+                <GitBranch className="size-3.5" />
+                Ver evolução original
+              </Link>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-3)]">
+            <span className="tabular-nums">
+              Criada em {formatarDataHora(evolucao.created_at)}
+            </span>
+            {evolucao.modelo_ia && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>Modelo: {evolucao.modelo_ia}</span>
+              </>
+            )}
+            {taxaEdicaoFormatada && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  Edição IA: {taxaEdicaoFormatada}
+                </span>
+              </>
+            )}
+          </div>
+        </header>
+
+        {erro && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-[14px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-4 py-3 text-sm text-[var(--danger)]"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <span>{erro}</span>
+          </div>
+        )}
+
+        {/* ESTADO: PROCESSANDO */}
+        {evolucao.status_documento === "Processando" && (
+          <section
+            className="space-y-5 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8"
+            aria-busy="true"
+          >
+            <div className="flex items-center gap-2.5 text-sm font-medium text-[var(--info)]">
+              <Loader2 className="size-4 shrink-0 animate-spin" />
+              <span>IA local gerando rascunho…</span>
             </div>
 
-            <div className="space-y-2">
-              <label
-                htmlFor="texto-manual-erro"
-                className="text-xs font-medium tracking-wide text-[#71717A] uppercase"
-              >
-                Redação manual da evolução
-              </label>
+            <div className="space-y-3">
+              <div className="h-4 w-3/4 animate-pulse rounded bg-[var(--surface-2)]" />
+              <div className="h-4 w-full animate-pulse rounded bg-[var(--surface-2)]" />
+              <div className="h-4 w-11/12 animate-pulse rounded bg-[var(--surface-2)]" />
+              <div className="h-4 w-2/3 animate-pulse rounded bg-[var(--surface-2)]" />
+            </div>
+
+            <p className="text-xs leading-relaxed text-[var(--text-3)]">
+              Suas anotações brutas estão salvas com segurança. Esta página é
+              atualizada automaticamente assim que o rascunho ficar pronto para
+              revisão.
+            </p>
+          </section>
+        )}
+
+        {/* ESTADO: ERRO IA */}
+        {evolucao.status_documento === "Erro IA" && (
+          <div className="space-y-5">
+            <div
+              role="alert"
+              className="rounded-[14px] border border-[var(--danger)]/20 bg-[var(--danger-bg)] px-5 py-4 text-[var(--danger)]"
+            >
+              <p className="text-sm font-semibold">
+                Não foi possível gerar o rascunho automaticamente
+              </p>
+              <p className="mt-1 text-xs leading-relaxed opacity-90">
+                Suas anotações originais permanecem preservadas. Tente
+                reprocessar com a IA ou redija a evolução manualmente abaixo.
+              </p>
+            </div>
+
+            <section className="space-y-5 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6">
+              <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface-2)]/60 px-3.5 py-2.5">
+                <label
+                  htmlFor="formato-retry"
+                  className="text-xs font-medium text-[var(--text-2)]"
+                >
+                  Formato
+                </label>
+                <select
+                  id="formato-retry"
+                  className="h-8 rounded-[10px] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-1)] outline-none focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)]"
+                  value={formatoReprocessar}
+                  onChange={(e) =>
+                    setFormatoReprocessar(e.target.value as FormatoDocumento)
+                  }
+                  disabled={reprocessando}
+                >
+                  {FORMATOS.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleReprocessar()}
+                  disabled={reprocessando}
+                  className="h-8 rounded-[10px] px-3 text-xs"
+                >
+                  {reprocessando ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                  )}
+                  Tentar novamente
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                <label
+                  htmlFor="texto-manual-erro"
+                  className="text-[13px] font-medium text-[var(--text-2)]"
+                >
+                  Redação manual da evolução
+                </label>
+                <Textarea
+                  id="texto-manual-erro"
+                  rows={12}
+                  placeholder="Redija o texto final da evolução clínica para finalizar sem o rascunho automático..."
+                  value={textoEdicao}
+                  onChange={(e) => setTextoEdicao(e.target.value)}
+                  className="rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3 text-[16px] leading-[1.8] text-[var(--text-1)] placeholder:text-[var(--text-3)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0"
+                />
+                <div className="flex justify-end pt-2">
+                  <Button
+                    type="button"
+                    onClick={() => setConfirmarFinalizarAberto(true)}
+                    disabled={!textoEdicao.trim()}
+                    className="h-9 rounded-[10px] px-4"
+                  >
+                    Finalizar evolução
+                  </Button>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ESTADO: RASCUNHO (Revisão obrigatória da IA) */}
+        {evolucao.status_documento === "Rascunho" && (
+          <section className="overflow-hidden rounded-[14px] border border-[var(--border)] border-l-[3px] border-l-[var(--accent)] bg-[var(--surface)]">
+            <div className="flex flex-col gap-3 border-b border-[var(--border)] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <span className="inline-flex w-fit items-center rounded-[7px] bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--accent)]">
+                Rascunho gerado por IA — revisão clínica obrigatória
+              </span>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Formato para reprocessamento"
+                  className="h-8 rounded-[10px] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-1)] outline-none focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)]"
+                  value={formatoReprocessar}
+                  onChange={(e) =>
+                    setFormatoReprocessar(e.target.value as FormatoDocumento)
+                  }
+                  disabled={reprocessando}
+                >
+                  {FORMATOS.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleReprocessar()}
+                  disabled={reprocessando}
+                  className="h-8 rounded-[10px] px-3 text-xs"
+                >
+                  {reprocessando ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                  )}
+                  Reprocessar com IA
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-4 p-6">
               <Textarea
-                id="texto-manual-erro"
-                rows={10}
-                placeholder="Redija o texto final da evolução clínica para finalizar sem o rascunho automático..."
+                aria-label="Texto da evolução clínica"
+                rows={14}
+                className="rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] px-4 py-3.5 text-[16px] leading-[1.8] text-[var(--text-1)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0"
                 value={textoEdicao}
                 onChange={(e) => setTextoEdicao(e.target.value)}
-                className="rounded-md border-[#E5E5E0] bg-white text-sm leading-relaxed text-[#18181B] focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
               />
-              <div className="flex justify-end pt-2">
+
+              <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
+                <p className="text-xs text-[var(--text-3)]">
+                  Revise o texto com atenção antes de assinar o documento.
+                </p>
                 <Button
                   type="button"
                   onClick={() => setConfirmarFinalizarAberto(true)}
                   disabled={!textoEdicao.trim()}
-                  className="h-9 rounded-md bg-[#1E3A34] px-4 text-sm font-medium text-white hover:bg-[#162B26]"
+                  className="h-9 rounded-[10px] px-4"
                 >
                   Finalizar evolução
                 </Button>
               </div>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        )}
 
-      {/* ESTADO: RASCUNHO */}
-      {evolucao.status_documento === "Rascunho" && (
-        <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
-          <div className="flex items-center gap-2 border-b border-[#E5E5E0] bg-[#FAFAF8] px-5 py-2.5 text-xs text-[#52525B]">
-            <span
-              className="size-1.5 shrink-0 rounded-full bg-amber-600"
-              aria-hidden="true"
-            />
-            <span>
-              Rascunho gerado por IA · Revisão obrigatória antes da assinatura
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-3 border-b border-[#E5E5E0] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-[#18181B]">
-                Revisão do rascunho clínico
-              </h2>
-              <p className="mt-0.5 text-xs text-[#71717A]">
-                Revise e ajuste o texto antes de assinar e tornar o registro
-                definitivo.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Formato para reprocessamento"
-                className="h-8 rounded-md border border-[#E5E5E0] bg-white px-2.5 text-xs text-[#18181B] outline-none focus-visible:border-[#1E3A34] focus-visible:ring-2 focus-visible:ring-[#1E3A34]/20"
-                value={formatoReprocessar}
-                onChange={(e) =>
-                  setFormatoReprocessar(e.target.value as FormatoDocumento)
-                }
-                disabled={reprocessando}
-              >
-                {FORMATOS.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void handleReprocessar()}
-                disabled={reprocessando}
-                className="h-8 rounded-md border-[#E5E5E0] bg-white text-xs font-medium text-[#18181B] hover:bg-[#FAFAF8]"
-              >
-                {reprocessando ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-3.5" />
-                )}
-                Reprocessar
-              </Button>
-            </div>
-          </div>
-
-          <div className="space-y-4 p-5">
-            <div className="max-w-3xl">
-              <Textarea
-                aria-label="Texto da evolução clínica"
-                rows={14}
-                className="rounded-md border-[#E5E5E0] bg-white px-4 py-3 text-[15px] leading-relaxed text-[#18181B] focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
-                value={textoEdicao}
-                onChange={(e) => setTextoEdicao(e.target.value)}
-              />
-            </div>
-
-            <div className="flex items-center justify-end border-t border-[#E5E5E0] pt-4">
-              <Button
-                type="button"
-                onClick={() => setConfirmarFinalizarAberto(true)}
-                disabled={!textoEdicao.trim()}
-                className="h-9 rounded-md bg-[#1E3A34] px-4 text-sm font-medium text-white hover:bg-[#162B26]"
-              >
-                Finalizar evolução
-              </Button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ANOTAÇÕES BRUTAS (acessíveis logo abaixo em Processando, Rascunho e Erro IA) */}
-      {evolucao.status_documento !== "Finalizado" && (
-        <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
-          <button
-            type="button"
-            onClick={() => setMostrarAnotacoes((v) => !v)}
-            className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-[#FAFAF8]"
-          >
-            <div>
-              <h2 className="text-xs font-medium tracking-wide text-[#71717A] uppercase">
-                Anotações brutas da sessão
-              </h2>
-              <p className="mt-0.5 text-xs text-[#71717A]">
-                Texto original registrado antes da estruturação do documento.
-              </p>
-            </div>
-            {mostrarAnotacoes ? (
-              <ChevronUp className="size-4 shrink-0 text-[#71717A]" />
-            ) : (
-              <ChevronDown className="size-4 shrink-0 text-[#71717A]" />
-            )}
-          </button>
-
-          {mostrarAnotacoes && (
-            <div className="border-t border-[#E5E5E0] bg-[#FAFAF8] px-5 py-4">
-              <p className="max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-[#52525B]">
-                {evolucao.anotacoes_brutas || "Sem anotações brutas."}
-              </p>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* ESTADO: FINALIZADO */}
-      {evolucao.status_documento === "Finalizado" && (
-        <>
-          <div className="flex items-start gap-2.5 rounded-lg border border-emerald-200/80 border-l-2 border-l-[#1E3A34] bg-emerald-50/60 px-4 py-3 text-sm text-[#1E3A34]">
-            <Lock className="mt-0.5 size-4 shrink-0" />
-            <div>
-              <p className="font-medium">Documento clínico imutável</p>
-              <p className="mt-0.5 text-xs text-[#1E3A34]/85">
-                Assinado e finalizado em{" "}
-                <span className="tabular-nums">
-                  {formatarDataHora(evolucao.finalizado_em)}
-                </span>
-                . Correções ou complementos posteriores devem ser registrados
-                como retificação vinculada.
-              </p>
-            </div>
-          </div>
-
-          <article className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
-            <div className="flex flex-col gap-3 border-b border-[#E5E5E0] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        {/* ANOTAÇÕES BRUTAS (referência recolhível em Processando, Rascunho e Erro IA) */}
+        {evolucao.status_documento !== "Finalizado" && (
+          <section className="overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <button
+              type="button"
+              onClick={() => setMostrarAnotacoes((v) => !v)}
+              className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-[var(--surface-2)]"
+            >
               <div>
-                <h2 className="text-xs font-medium tracking-wide text-[#71717A] uppercase">
-                  Registro final
+                <h2 className="text-[13px] font-medium text-[var(--text-2)]">
+                  Anotações brutas da sessão (referência)
                 </h2>
-                <p className="mt-0.5 text-xs text-[#71717A]">
-                  {evolucao.evolucao_retificada_id
-                    ? `Motivo informado: ${evolucao.anotacoes_brutas || "Retificação de evolução clínica."}`
-                    : "Documento oficial arquivado no prontuário."}
+                <p className="mt-0.5 text-xs text-[var(--text-3)]">
+                  Texto original registrado antes da estruturação do documento.
                 </p>
               </div>
+              {mostrarAnotacoes ? (
+                <ChevronUp className="size-4 shrink-0 text-[var(--text-3)]" />
+              ) : (
+                <ChevronDown className="size-4 shrink-0 text-[var(--text-3)]" />
+              )}
+            </button>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  onClick={() => void handleExportarPdf()}
-                  disabled={exportandoPdf}
-                  className="h-9 rounded-md bg-[#1E3A34] px-3.5 text-sm font-medium text-white hover:bg-[#162B26]"
-                >
-                  {exportandoPdf ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Download className="size-4" />
-                  )}
-                  {exportandoPdf ? "Exportando..." : "Exportar PDF"}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={abrirModalRetificacao}
-                  className="h-9 rounded-md border-[#E5E5E0] bg-white px-3.5 text-sm font-medium text-[#18181B] hover:bg-[#FAFAF8]"
-                >
-                  <GitBranch className="size-4 text-[#52525B]" />
-                  Emitir retificação
-                </Button>
+            {mostrarAnotacoes && (
+              <div className="border-t border-[var(--border)] bg-[var(--surface-2)]/50 px-5 py-4">
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-2)]">
+                  {evolucao.anotacoes_brutas || "Sem anotações brutas."}
+                </p>
               </div>
-            </div>
+            )}
+          </section>
+        )}
 
-            <div className="px-6 py-6 sm:px-8">
-              <div className="max-w-prose whitespace-pre-wrap text-[15px] leading-7 text-[#18181B]">
+        {/* ESTADO: FINALIZADO (Folha de Documento) */}
+        {evolucao.status_documento === "Finalizado" && (
+          <>
+            <article className="space-y-6 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8">
+              {/* Carimbo tipográfico discreto de assinatura */}
+              <div className="flex items-start gap-3 rounded-[10px] border border-[var(--success)]/30 bg-[var(--success-bg)] px-4 py-3 text-[var(--success)]">
+                <Lock className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold tracking-[0.06em] tabular-nums uppercase">
+                    ASSINADO EM{" "}
+                    {formatarCarimboAssinatura(evolucao.finalizado_em)}
+                  </p>
+                  <p className="text-xs opacity-90">
+                    Documento clínico imutável. Correções ou complementos
+                    posteriores devem ser emitidos como retificação vinculada.
+                  </p>
+                </div>
+              </div>
+
+              {evolucao.evolucao_retificada_id && evolucao.anotacoes_brutas && (
+                <div className="rounded-[10px] bg-[var(--surface-2)]/60 px-4 py-2.5 text-xs text-[var(--text-2)]">
+                  <span className="font-semibold text-[var(--text-1)]">
+                    Motivo da retificação:
+                  </span>{" "}
+                  {evolucao.anotacoes_brutas}
+                </div>
+              )}
+
+              {/* Texto clínico em leitura confortável (16px / 1.8) */}
+              <div className="whitespace-pre-wrap font-sans text-[16px] leading-[1.8] text-[var(--text-1)]">
                 {evolucao.texto_final || "Sem conteúdo final registrado."}
               </div>
-            </div>
-          </article>
+            </article>
 
-          {/* Histórico cronológico de retificações */}
-          <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
-            <div className="border-b border-[#E5E5E0] px-6 py-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[#18181B]">
-                  Retificações vinculadas
-                </h2>
-                <span className="text-xs tabular-nums text-[#71717A]">
+            {/* Retificações vinculadas */}
+            <section className="overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-6 py-4">
+                <div>
+                  <h2 className="font-display text-sm font-semibold text-[var(--text-1)]">
+                    Retificações vinculadas
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--text-3)]">
+                    Adendos e correções emitidos em ordem cronológica sem
+                    alterar o documento original.
+                  </p>
+                </div>
+                <span className="text-xs tabular-nums text-[var(--text-3)]">
                   {retificacoes.length}{" "}
                   {retificacoes.length === 1 ? "registro" : "registros"}
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-[#71717A]">
-                Adendos e correções emitidos em ordem cronológica sem alterar o
-                documento original.
-              </p>
-            </div>
 
-            {retificacoes.length === 0 ? (
-              <div className="px-6 py-8 text-sm text-[#71717A]">
-                Nenhuma retificação emitida para esta evolução.
-              </div>
-            ) : (
-              <ol className="divide-y divide-[#E5E5E0]">
-                {retificacoes.map((retif, index) => (
-                  <li key={retif.id} className="space-y-2.5 px-6 py-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold tracking-wide text-[#18181B] uppercase">
-                        Retificação #{index + 1}
-                      </span>
-                      <span className="text-xs tabular-nums text-[#71717A]">
-                        Emitida em{" "}
-                        {formatarDataHora(
-                          retif.finalizado_em ?? retif.created_at
-                        )}
-                      </span>
-                    </div>
+              {retificacoes.length === 0 ? (
+                <div className="px-6 py-8 text-sm text-[var(--text-3)]">
+                  Nenhuma retificação emitida para esta evolução.
+                </div>
+              ) : (
+                <ol className="divide-y divide-[var(--border)]">
+                  {retificacoes.map((retif, index) => (
+                    <li key={retif.id} className="space-y-2.5 px-6 py-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-display text-xs font-semibold text-[var(--text-1)]">
+                          Retificação #{index + 1}
+                        </span>
+                        <span className="text-xs tabular-nums text-[var(--text-3)]">
+                          Emitida em{" "}
+                          {formatarDataHora(
+                            retif.finalizado_em ?? retif.created_at
+                          )}
+                        </span>
+                      </div>
 
-                    {retif.anotacoes_brutas && (
-                      <p className="text-xs text-[#52525B]">
-                        <span className="font-medium text-[#71717A]">
-                          Motivo:
-                        </span>{" "}
-                        {retif.anotacoes_brutas}
+                      {retif.anotacoes_brutas && (
+                        <p className="text-xs text-[var(--text-2)]">
+                          <span className="font-medium text-[var(--text-3)]">
+                            Motivo:
+                          </span>{" "}
+                          {retif.anotacoes_brutas}
+                        </p>
+                      )}
+
+                      <p className="whitespace-pre-wrap text-[15px] leading-[1.75] text-[var(--text-1)]">
+                        {retif.texto_final}
                       </p>
-                    )}
-
-                    <p className="max-w-prose whitespace-pre-wrap text-sm leading-7 text-[#18181B]">
-                      {retif.texto_final}
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-        </>
-      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </>
+        )}
+      </div>
 
       {/* Modal de confirmação de finalização */}
       {confirmarFinalizarAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/30 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="titulo-confirmar-finalizacao"
         >
-          <div className="w-full max-w-md rounded-lg border border-[#E5E5E0] bg-white">
-            <div className="border-b border-[#E5E5E0] px-5 py-4">
+          <div className="w-full max-w-md overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <div className="border-b border-[var(--border)] px-5 py-4">
               <h2
                 id="titulo-confirmar-finalizacao"
-                className="font-serif text-lg font-semibold text-[#18181B]"
+                className="font-display text-lg font-semibold text-[var(--text-1)]"
               >
                 Finalizar evolução clínica?
               </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+              <p className="mt-1 text-xs leading-relaxed text-[var(--text-2)]">
                 Ao confirmar, este documento será assinado e se tornará
                 permanente e imutável no prontuário. Correções futuras deverão
                 ser feitas por meio de retificação.
@@ -745,10 +812,10 @@ function EvolucaoDetalheContent() {
             <div className="flex justify-end gap-2 px-5 py-4">
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 onClick={() => setConfirmarFinalizarAberto(false)}
                 disabled={finalizando}
-                className="rounded-md border-[#E5E5E0] bg-white text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
+                className="rounded-[10px]"
               >
                 Cancelar
               </Button>
@@ -756,7 +823,7 @@ function EvolucaoDetalheContent() {
                 type="button"
                 onClick={() => void handleConfirmarFinalizar()}
                 disabled={finalizando}
-                className="rounded-md bg-[#1E3A34] text-white hover:bg-[#162B26]"
+                className="rounded-[10px]"
               >
                 {finalizando ? (
                   <>
@@ -775,21 +842,21 @@ function EvolucaoDetalheContent() {
       {/* Modal Emitir Retificação */}
       {modalRetificarAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/30 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="titulo-emitir-retificacao"
         >
-          <div className="w-full max-w-lg rounded-lg border border-[#E5E5E0] bg-white">
-            <div className="flex items-start justify-between gap-4 border-b border-[#E5E5E0] px-5 py-4">
+          <div className="w-full max-w-lg overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2
                   id="titulo-emitir-retificacao"
-                  className="font-serif text-lg font-semibold text-[#18181B]"
+                  className="font-display text-lg font-semibold text-[var(--text-1)]"
                 >
                   Emitir retificação
                 </h2>
-                <p className="mt-0.5 text-xs text-[#71717A]">
+                <p className="mt-0.5 text-xs text-[var(--text-3)]">
                   Um novo registro imutável será criado e vinculado a esta
                   evolução original.
                 </p>
@@ -797,7 +864,7 @@ function EvolucaoDetalheContent() {
               <button
                 type="button"
                 onClick={() => setModalRetificarAberto(false)}
-                className="rounded-md p-1 text-[#71717A] transition-colors hover:bg-[#F7F7F5] hover:text-[#18181B]"
+                className="rounded-md p-1 text-[var(--text-3)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
                 aria-label="Fechar modal"
               >
                 <X className="size-4" />
@@ -808,7 +875,7 @@ function EvolucaoDetalheContent() {
               {erroRetificacao && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-md border border-[#B42318]/25 bg-[#FEF3F2] px-3 py-2 text-sm text-[#B42318]"
+                  className="flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]"
                 >
                   <AlertCircle className="mt-0.5 size-4 shrink-0" />
                   <span>{erroRetificacao}</span>
@@ -818,7 +885,7 @@ function EvolucaoDetalheContent() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="motivo-retificacao"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Motivo da retificação (opcional)
                 </label>
@@ -828,14 +895,14 @@ function EvolucaoDetalheContent() {
                   value={motivoRetificacao}
                   onChange={(e) => setMotivoRetificacao(e.target.value)}
                   disabled={retificando}
-                  className="rounded-md border-[#E5E5E0] bg-white focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                  className={`h-9 ${inputClasses}`}
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label
                   htmlFor="texto-retificacao"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Texto da retificação *
                 </label>
@@ -846,25 +913,25 @@ function EvolucaoDetalheContent() {
                   value={textoRetificacao}
                   onChange={(e) => setTextoRetificacao(e.target.value)}
                   disabled={retificando}
-                  className="rounded-md border-[#E5E5E0] bg-white leading-relaxed focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                  className={`${inputClasses} leading-relaxed`}
                   required
                 />
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-[#E5E5E0] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-4">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => setModalRetificarAberto(false)}
                   disabled={retificando}
-                  className="rounded-md border-[#E5E5E0] bg-white text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
+                  className="rounded-[10px]"
                 >
                   Cancelar
                 </Button>
                 <Button
                   type="submit"
                   disabled={retificando}
-                  className="rounded-md bg-[#1E3A34] text-white hover:bg-[#162B26]"
+                  className="rounded-[10px]"
                 >
                   {retificando ? (
                     <>
@@ -888,7 +955,7 @@ export default function EvolucaoDetalhePage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto flex max-w-5xl items-center justify-center py-20 text-sm text-[#71717A]">
+        <div className="mx-auto flex max-w-[680px] items-center justify-center py-20 text-sm text-[var(--text-3)]">
           <Loader2 className="mr-2 size-4 animate-spin" />
           Carregando evolução clínica...
         </div>

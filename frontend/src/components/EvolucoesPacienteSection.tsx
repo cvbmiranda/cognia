@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Loader2, Plus, X } from "lucide-react";
+import { AlertCircle, FileText, Loader2, Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,17 +33,17 @@ const STATUS_FILTRO_OPCOES: { value: StatusDocumento | ""; label: string }[] = [
 ];
 
 const STATUS_BADGE_CLASSES: Record<StatusDocumento, string> = {
-  Processando: "bg-sky-50 text-sky-800",
-  Rascunho: "bg-amber-50 text-amber-800",
-  Finalizado: "bg-[#F0F2F0] text-[#1E3A34]",
-  "Erro IA": "bg-[#FEF3F2] text-[#B42318]",
+  Processando: "bg-[var(--info-bg)] text-[var(--info)]",
+  Rascunho: "bg-[var(--accent-soft)] text-[var(--accent)]",
+  Finalizado: "bg-[var(--success-bg)] text-[var(--success)]",
+  "Erro IA": "bg-[var(--danger-bg)] text-[var(--danger)]",
 };
 
 const AGENDAMENTO_STATUS_CLASSES: Record<StatusAgendamento, string> = {
-  Agendado: "bg-[#F2F2EE] text-[#52525B]",
-  Concluido: "bg-[#F0F2F0] text-[#1E3A34]",
-  Cancelado: "bg-[#FEF3F2] text-[#B42318]",
-  Falta: "bg-amber-50 text-amber-800",
+  Agendado: "bg-[var(--info-bg)] text-[var(--info)]",
+  Concluido: "bg-[var(--success-bg)] text-[var(--success)]",
+  Cancelado: "bg-[var(--neutral-bg)] text-[var(--neutral-badge)]",
+  Falta: "bg-[var(--danger-bg)] text-[var(--danger)]",
 };
 
 const AGENDAMENTO_STATUS_LABEL: Record<StatusAgendamento, string> = {
@@ -64,7 +64,10 @@ function formatarDataHora(iso: string): string {
 }
 
 const selectClasses =
-  "h-9 w-full rounded-md border border-[#E5E5E0] bg-white px-2.5 text-sm text-[#18181B] outline-none focus-visible:border-[#1E3A34] focus-visible:ring-2 focus-visible:ring-[#1E3A34]/20 disabled:cursor-not-allowed disabled:opacity-50";
+  "h-9 w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text-1)] outline-none focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50";
+
+const textareaClasses =
+  "rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] text-sm leading-relaxed text-[var(--text-1)] placeholder:text-[var(--text-3)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0";
 
 interface EvolucoesPacienteSectionProps {
   pacienteId: string;
@@ -202,21 +205,21 @@ export function EvolucoesPacienteSection({
   return (
     <div className="space-y-6">
       {/* Histórico de evoluções */}
-      <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
-        <div className="flex flex-col gap-3 border-b border-[#E5E5E0] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <section className="overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+        <div className="flex flex-col gap-3 border-b border-[var(--border)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-sm font-semibold text-[#18181B]">
+            <h2 className="font-display text-sm font-semibold text-[var(--text-1)]">
               Evoluções clínicas
             </h2>
-            <p className="mt-0.5 text-xs text-[#71717A]">
+            <p className="mt-0.5 text-xs text-[var(--text-3)]">
               Histórico cronológico de sessões, rascunhos, documentos assinados
               e retificações.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {!loading && !erro && (
-              <span className="text-xs tabular-nums text-[#71717A]">
+              <span className="text-xs tabular-nums text-[var(--text-3)]">
                 {evolucoes.length}{" "}
                 {evolucoes.length === 1 ? "registro" : "registros"}
               </span>
@@ -224,7 +227,7 @@ export function EvolucoesPacienteSection({
 
             <select
               aria-label="Filtrar evoluções por status"
-              className="h-8 rounded-md border border-[#E5E5E0] bg-white px-2.5 text-xs text-[#18181B] outline-none focus-visible:border-[#1E3A34] focus-visible:ring-2 focus-visible:ring-[#1E3A34]/20"
+              className="h-8 rounded-[10px] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-1)] outline-none focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)]"
               value={filtroStatus}
               onChange={(e) => {
                 setLoading(true);
@@ -243,7 +246,7 @@ export function EvolucoesPacienteSection({
                 type="button"
                 size="sm"
                 onClick={abrirModalNova}
-                className="h-8 rounded-md bg-[#1E3A34] px-3 text-xs font-medium text-white hover:bg-[#162B26]"
+                className="h-8 rounded-[10px] px-3 text-xs"
               >
                 <Plus className="size-3.5" />
                 Nova evolução
@@ -255,7 +258,7 @@ export function EvolucoesPacienteSection({
         {erro && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5E0] bg-[#FEF3F2] px-5 py-3 text-sm text-[#B42318]"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--danger-bg)] px-5 py-3 text-sm text-[var(--danger)]"
           >
             <div className="flex items-center gap-2">
               <AlertCircle className="size-4 shrink-0" />
@@ -263,9 +266,9 @@ export function EvolucoesPacienteSection({
             </div>
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
-              className="rounded-md border-[#E5E5E0] bg-white text-[#18181B] hover:bg-[#FAFAF8]"
+              className="rounded-[10px]"
               onClick={() => {
                 setLoading(true);
                 setReloadKey((k) => k + 1);
@@ -277,43 +280,46 @@ export function EvolucoesPacienteSection({
         )}
 
         {loading ? (
-          <div className="divide-y divide-[#E5E5E0]" aria-busy="true">
+          <div className="divide-y divide-[var(--border)]" aria-busy="true">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div
                 key={idx}
                 className="grid grid-cols-12 items-center gap-4 px-5 py-3.5"
               >
                 <div className="col-span-3">
-                  <div className="h-3.5 w-28 animate-pulse rounded bg-[#F2F2EE]" />
+                  <div className="h-3.5 w-28 animate-pulse rounded bg-[var(--surface-2)]" />
                 </div>
                 <div className="col-span-2">
-                  <div className="h-5 w-20 animate-pulse rounded-full bg-[#F2F2EE]" />
+                  <div className="h-5 w-20 animate-pulse rounded-[7px] bg-[var(--surface-2)]" />
                 </div>
                 <div className="col-span-5">
-                  <div className="h-3.5 w-full animate-pulse rounded bg-[#F7F7F5]" />
+                  <div className="h-3.5 w-full animate-pulse rounded bg-[var(--surface-2)]" />
                 </div>
                 <div className="col-span-2 flex justify-end">
-                  <div className="h-3.5 w-14 animate-pulse rounded bg-[#F2F2EE]" />
+                  <div className="h-3.5 w-14 animate-pulse rounded bg-[var(--surface-2)]" />
                 </div>
               </div>
             ))}
           </div>
         ) : evolucoes.length === 0 ? (
-          <div className="px-6 py-10 text-center">
-            <p className="text-sm font-medium text-[#18181B]">
+          <div className="flex flex-col items-center px-6 py-10 text-center">
+            <div className="flex size-10 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--primary)]">
+              <FileText className="size-5" strokeWidth={1.5} />
+            </div>
+            <p className="mt-3 text-sm font-medium text-[var(--text-1)]">
               Nenhuma evolução clínica registrada
-              {filtroStatus ? ` com status "${filtroStatus}"` : ""}.
+              {filtroStatus ? ` com status "${filtroStatus}"` : ""}
             </p>
-            <p className="mt-1 text-xs text-[#71717A]">
+            <p className="mt-1 max-w-sm text-xs text-[var(--text-3)]">
               Registre as anotações de uma sessão para gerar o rascunho clínico
               e assinar o documento.
             </p>
             {!filtroStatus && (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
-                className="mt-4 rounded-md border-[#E5E5E0] bg-white text-[#18181B] hover:bg-[#FAFAF8]"
+                className="mt-4 rounded-[10px]"
                 onClick={abrirModalNova}
               >
                 <Plus className="size-3.5" />
@@ -325,7 +331,7 @@ export function EvolucoesPacienteSection({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[#E5E5E0] bg-[#FAFAF8] text-xs font-medium text-[#71717A]">
+                <tr className="border-b border-[var(--border)] bg-[var(--surface-2)]/60 text-xs font-medium text-[var(--text-3)]">
                   <th className="px-5 py-2.5 font-medium">Data</th>
                   <th className="px-4 py-2.5 font-medium">Status</th>
                   <th className="px-4 py-2.5 font-medium">Formato</th>
@@ -333,7 +339,7 @@ export function EvolucoesPacienteSection({
                   <th className="px-5 py-2.5 text-right font-medium">Ação</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E5E0]">
+              <tbody className="divide-y divide-[var(--border)]">
                 {evolucoes.map((ev) => {
                   const previa =
                     ev.texto_final ||
@@ -344,15 +350,15 @@ export function EvolucoesPacienteSection({
                   return (
                     <tr
                       key={ev.id}
-                      className="transition-colors hover:bg-[#FAFAF8]"
+                      className="transition-colors hover:bg-[var(--surface-2)]"
                     >
-                      <td className="px-5 py-3 whitespace-nowrap text-xs tabular-nums text-[#52525B]">
+                      <td className="px-5 py-3 whitespace-nowrap text-xs tabular-nums text-[var(--text-2)]">
                         {formatarDataHora(ev.created_at)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[ev.status_documento]}`}
+                            className={`inline-flex items-center gap-1 rounded-[7px] px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[ev.status_documento]}`}
                           >
                             {ev.status_documento === "Processando" && (
                               <Loader2 className="size-3 animate-spin" />
@@ -360,30 +366,28 @@ export function EvolucoesPacienteSection({
                             {ev.status_documento}
                           </span>
                           {ev.evolucao_retificada_id && (
-                            <span className="inline-flex items-center rounded-full bg-[#F2F2EE] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
+                            <span className="inline-flex items-center rounded-[7px] bg-[var(--neutral-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--neutral-badge)]">
                               Retificação
                             </span>
                           )}
                         </div>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="inline-flex items-center rounded bg-[#F2F2EE] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
+                        <span className="inline-flex items-center rounded-[7px] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-2)]">
                           {ev.formato_documento}
                         </span>
                       </td>
                       <td className="max-w-md px-4 py-3">
-                        <p className="truncate text-xs text-[#52525B]">
+                        <p className="truncate text-xs text-[var(--text-2)]">
                           {previa}
                         </p>
                       </td>
                       <td className="px-5 py-3 text-right whitespace-nowrap">
                         <Link
                           href={`/evolucoes/${ev.id}`}
-                          className="text-xs font-medium text-[#1E3A34] underline-offset-4 hover:underline"
+                          className="text-xs font-semibold text-[var(--primary)] underline-offset-4 hover:underline"
                         >
-                          {ev.status_documento === "Rascunho"
-                            ? "Revisar"
-                            : "Abrir"}
+                          Abrir
                         </Link>
                       </td>
                     </tr>
@@ -396,57 +400,57 @@ export function EvolucoesPacienteSection({
       </section>
 
       {/* Histórico de agendamentos do paciente */}
-      <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
-        <div className="flex items-center justify-between gap-3 border-b border-[#E5E5E0] px-5 py-4">
+      <section className="overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
           <div>
-            <h2 className="text-sm font-semibold text-[#18181B]">
+            <h2 className="font-display text-sm font-semibold text-[var(--text-1)]">
               Agendamentos
             </h2>
-            <p className="mt-0.5 text-xs text-[#71717A]">
+            <p className="mt-0.5 text-xs text-[var(--text-3)]">
               Sessões registradas na agenda para este paciente.
             </p>
           </div>
           <Link
             href="/agendamentos"
-            className="text-xs font-medium text-[#1E3A34] underline-offset-4 hover:underline"
+            className="text-xs font-semibold text-[var(--primary)] underline-offset-4 hover:underline"
           >
             Ver agenda completa
           </Link>
         </div>
 
         {agendamentos.length === 0 ? (
-          <div className="px-5 py-8 text-center text-xs text-[#71717A]">
+          <div className="px-5 py-8 text-center text-xs text-[var(--text-3)]">
             Nenhum agendamento registrado para este paciente.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[#E5E5E0] bg-[#FAFAF8] text-xs font-medium text-[#71717A]">
+                <tr className="border-b border-[var(--border)] bg-[var(--surface-2)]/60 text-xs font-medium text-[var(--text-3)]">
                   <th className="px-5 py-2.5 font-medium">Data e horário</th>
                   <th className="px-4 py-2.5 font-medium">Status</th>
                   <th className="px-5 py-2.5 font-medium">Observações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E5E0]">
+              <tbody className="divide-y divide-[var(--border)]">
                 {agendamentos.map((ag) => (
                   <tr
                     key={ag.id}
-                    className="transition-colors hover:bg-[#FAFAF8]"
+                    className="transition-colors hover:bg-[var(--surface-2)]"
                   >
-                    <td className="px-5 py-3 whitespace-nowrap text-xs tabular-nums text-[#18181B]">
+                    <td className="px-5 py-3 whitespace-nowrap text-xs tabular-nums text-[var(--text-1)]">
                       {formatarDataHora(ag.data_hora_inicio)}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${AGENDAMENTO_STATUS_CLASSES[ag.status]}`}
+                        className={`inline-flex items-center rounded-[7px] px-2 py-0.5 text-xs font-medium ${AGENDAMENTO_STATUS_CLASSES[ag.status]}`}
                       >
                         {AGENDAMENTO_STATUS_LABEL[ag.status]}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-xs text-[#52525B]">
+                    <td className="px-5 py-3 text-xs text-[var(--text-2)]">
                       {ag.observacoes || (
-                        <span className="text-[#71717A]">—</span>
+                        <span className="text-[var(--text-3)]">—</span>
                       )}
                     </td>
                   </tr>
@@ -460,21 +464,21 @@ export function EvolucoesPacienteSection({
       {/* Modal Nova Evolução */}
       {modalAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/30 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="titulo-nova-evolucao"
         >
-          <div className="w-full max-w-xl rounded-lg border border-[#E5E5E0] bg-white">
-            <div className="flex items-start justify-between gap-4 border-b border-[#E5E5E0] px-5 py-4">
+          <div className="w-full max-w-xl overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2
                   id="titulo-nova-evolucao"
-                  className="font-serif text-lg font-semibold text-[#18181B]"
+                  className="font-display text-lg font-semibold text-[var(--text-1)]"
                 >
                   Nova evolução clínica
                 </h2>
-                <p className="mt-0.5 text-xs text-[#71717A]">
+                <p className="mt-0.5 text-xs text-[var(--text-3)]">
                   As anotações são armazenadas com criptografia e o rascunho é
                   estruturado em segundo plano para revisão.
                 </p>
@@ -482,7 +486,7 @@ export function EvolucoesPacienteSection({
               <button
                 type="button"
                 onClick={fecharModalNova}
-                className="rounded-md p-1 text-[#71717A] transition-colors hover:bg-[#F7F7F5] hover:text-[#18181B]"
+                className="rounded-md p-1 text-[var(--text-3)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
                 aria-label="Fechar modal"
               >
                 <X className="size-4" />
@@ -493,7 +497,7 @@ export function EvolucoesPacienteSection({
               {erroForm && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-md border border-[#B42318]/25 bg-[#FEF3F2] px-3 py-2 text-sm text-[#B42318]"
+                  className="flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]"
                 >
                   <AlertCircle className="mt-0.5 size-4 shrink-0" />
                   <span>{erroForm}</span>
@@ -504,7 +508,7 @@ export function EvolucoesPacienteSection({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="formato-evolucao"
-                    className="text-xs font-medium text-[#52525B]"
+                    className="text-xs font-medium text-[var(--text-2)]"
                   >
                     Formato do documento
                   </label>
@@ -528,7 +532,7 @@ export function EvolucoesPacienteSection({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="agendamento-evolucao"
-                    className="text-xs font-medium text-[#52525B]"
+                    className="text-xs font-medium text-[var(--text-2)]"
                   >
                     Vincular a agendamento (opcional)
                   </label>
@@ -553,7 +557,7 @@ export function EvolucoesPacienteSection({
               <div className="space-y-1.5">
                 <label
                   htmlFor="anotacoes-brutas"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Anotações brutas da sessão *
                 </label>
@@ -564,25 +568,25 @@ export function EvolucoesPacienteSection({
                   value={anotacoesBrutas}
                   onChange={(e) => setAnotacoesBrutas(e.target.value)}
                   disabled={criando}
-                  className="rounded-md border-[#E5E5E0] bg-white leading-relaxed focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                  className={textareaClasses}
                   required
                 />
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-[#E5E5E0] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-4">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   onClick={fecharModalNova}
                   disabled={criando}
-                  className="rounded-md border-[#E5E5E0] bg-white text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
+                  className="rounded-[10px]"
                 >
                   Cancelar
                 </Button>
                 <Button
                   type="submit"
                   disabled={criando}
-                  className="rounded-md bg-[#1E3A34] text-white hover:bg-[#162B26]"
+                  className="rounded-[10px]"
                 >
                   {criando ? (
                     <>

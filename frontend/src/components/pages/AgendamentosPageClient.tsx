@@ -2,7 +2,14 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { AlertCircle, Loader2, Plus, RotateCcw, X } from "lucide-react";
+import {
+  AlertCircle,
+  CalendarPlus,
+  Loader2,
+  Plus,
+  RotateCcw,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,10 +39,17 @@ const STATUS_LABELS: Record<StatusAgendamento, string> = {
 };
 
 const STATUS_BADGE_CLASSES: Record<StatusAgendamento, string> = {
-  Agendado: "bg-[#EEF4F7] text-[#24546B]",
-  Concluido: "bg-[#F0F2F0] text-[#1E3A34]",
-  Cancelado: "bg-[#F2F2EE] text-[#71717A]",
-  Falta: "bg-[#FEF7EC] text-[#9A5B13]",
+  Agendado: "bg-[var(--info-bg)] text-[var(--info)]",
+  Concluido: "bg-[var(--success-bg)] text-[var(--success)]",
+  Cancelado: "bg-[var(--neutral-bg)] text-[var(--neutral-badge)]",
+  Falta: "bg-[var(--danger-bg)] text-[var(--danger)]",
+};
+
+const STATUS_DOT_CLASSES: Record<StatusAgendamento, string> = {
+  Agendado: "bg-[var(--info)]",
+  Concluido: "bg-[var(--success)]",
+  Cancelado: "bg-[var(--neutral-badge)]",
+  Falta: "bg-[var(--danger)]",
 };
 
 function toDateTimeLocalValue(iso: string): string {
@@ -46,12 +60,22 @@ function toDateTimeLocalValue(iso: string): string {
   )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function formatarDia(iso: string): string {
-  return new Intl.DateTimeFormat("pt-BR", {
+function obterChaveDia(iso: string): string {
+  const date = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate()
+  )}`;
+}
+
+function formatarCabecalhoDia(iso: string): string {
+  const texto = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "short",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
   }).format(new Date(iso));
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
 function formatarHora(iso: string): string {
@@ -62,7 +86,10 @@ function formatarHora(iso: string): string {
 }
 
 const selectClasses =
-  "flex h-9 w-full rounded-md border border-[#E5E5E0] bg-white px-3 py-1 text-sm text-[#18181B] outline-none focus-visible:border-[#1E3A34] focus-visible:ring-3 focus-visible:ring-[#1E3A34]/20 disabled:cursor-not-allowed disabled:opacity-50";
+  "flex h-9 w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-sm text-[var(--text-1)] outline-none focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50";
+
+const inputClasses =
+  "rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-1)] placeholder:text-[var(--text-3)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0";
 
 export default function AgendamentosPageClient() {
   const [agendamentos, setAgendamentos] = useState<Agendamento[]>([]);
@@ -111,6 +138,31 @@ export default function AgendamentosPageClient() {
     () => pacientes.filter((p) => p.ativo),
     [pacientes]
   );
+
+  const gruposPorDia = useMemo(() => {
+    const grupos: {
+      chave: string;
+      rotulo: string;
+      itens: Agendamento[];
+    }[] = [];
+    const indice = new Map<string, number>();
+
+    for (const ag of agendamentos) {
+      const chave = obterChaveDia(ag.data_hora_inicio);
+      const pos = indice.get(chave);
+      if (pos === undefined) {
+        indice.set(chave, grupos.length);
+        grupos.push({
+          chave,
+          rotulo: formatarCabecalhoDia(ag.data_hora_inicio),
+          itens: [ag],
+        });
+      } else {
+        grupos[pos].itens.push(ag);
+      }
+    }
+    return grupos;
+  }, [agendamentos]);
 
   useEffect(() => {
     let ativo = true;
@@ -344,14 +396,14 @@ export default function AgendamentosPageClient() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-[1400px] space-y-6">
       {/* Cabeçalho */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#18181B]">
+          <h1 className="font-display text-[30px] leading-tight font-semibold tracking-[-0.02em] text-[var(--text-1)]">
             Agenda
           </h1>
-          <p className="mt-1 text-sm text-[#52525B]">
+          <p className="mt-1 text-sm text-[var(--text-2)]">
             Sessões agendadas, horários e acompanhamento de status.
           </p>
         </div>
@@ -359,19 +411,19 @@ export default function AgendamentosPageClient() {
         <Button
           type="button"
           onClick={abrirModalNovo}
-          className="h-9 rounded-md bg-[#1E3A34] px-3.5 text-sm font-medium text-white hover:bg-[#162B26]"
+          className="h-9 rounded-[10px] px-4"
         >
-          <Plus className="size-4" />
+          <Plus className="size-4" strokeWidth={2} />
           Novo agendamento
         </Button>
       </div>
 
-      {/* Barra de filtros compacta */}
-      <div className="grid gap-3 rounded-lg border border-[#E5E5E0] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Barra compacta de filtros */}
+      <div className="grid items-end gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1.2fr_1fr_1fr_auto]">
         <div className="space-y-1">
           <label
             htmlFor="filtro-status"
-            className="block text-xs font-medium text-[#71717A]"
+            className="block text-xs font-medium text-[var(--text-3)]"
           >
             Status
           </label>
@@ -396,7 +448,7 @@ export default function AgendamentosPageClient() {
         <div className="space-y-1">
           <label
             htmlFor="filtro-paciente"
-            className="block text-xs font-medium text-[#71717A]"
+            className="block text-xs font-medium text-[var(--text-3)]"
           >
             Paciente
           </label>
@@ -421,7 +473,7 @@ export default function AgendamentosPageClient() {
         <div className="space-y-1">
           <label
             htmlFor="filtro-inicio"
-            className="block text-xs font-medium text-[#71717A]"
+            className="block text-xs font-medium text-[var(--text-3)]"
           >
             De
           </label>
@@ -433,49 +485,48 @@ export default function AgendamentosPageClient() {
               setLoading(true);
               setFiltroDataInicio(e.target.value);
             }}
-            className="h-9 rounded-md border-[#E5E5E0] bg-white text-xs tabular-nums focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+            className={`h-9 text-xs tabular-nums ${inputClasses}`}
           />
         </div>
 
         <div className="space-y-1">
           <label
             htmlFor="filtro-fim"
-            className="block text-xs font-medium text-[#71717A]"
+            className="block text-xs font-medium text-[var(--text-3)]"
           >
             Até
           </label>
-          <div className="flex gap-2">
-            <Input
-              id="filtro-fim"
-              type="date"
-              value={filtroDataFim}
-              onChange={(e) => {
-                setLoading(true);
-                setFiltroDataFim(e.target.value);
-              }}
-              className="h-9 rounded-md border-[#E5E5E0] bg-white text-xs tabular-nums focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
-            />
-            {temFiltrosAtivos && (
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={limparFiltros}
-                title="Limpar filtros"
-                aria-label="Limpar filtros"
-                className="h-9 w-9 shrink-0 rounded-md border-[#E5E5E0] bg-white text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
-              >
-                <RotateCcw className="size-4" />
-              </Button>
-            )}
-          </div>
+          <Input
+            id="filtro-fim"
+            type="date"
+            value={filtroDataFim}
+            onChange={(e) => {
+              setLoading(true);
+              setFiltroDataFim(e.target.value);
+            }}
+            className={`h-9 text-xs tabular-nums ${inputClasses}`}
+          />
         </div>
+
+        {temFiltrosAtivos && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={limparFiltros}
+            title="Limpar filtros"
+            className="h-9 rounded-[10px] px-3 text-xs"
+          >
+            <RotateCcw className="size-3.5" strokeWidth={1.75} />
+            Limpar
+          </Button>
+        )}
       </div>
 
       {erro && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#B42318]/25 bg-white px-4 py-3 text-sm text-[#B42318]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-4 py-3 text-sm text-[var(--danger)]"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="size-4 shrink-0" />
@@ -483,9 +534,9 @@ export default function AgendamentosPageClient() {
           </div>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
-            className="rounded-md border-[#E5E5E0] bg-white text-[#18181B] hover:bg-[#FAFAF8]"
+            className="rounded-[10px]"
             onClick={recarregarAgendamentos}
           >
             Tentar novamente
@@ -493,57 +544,59 @@ export default function AgendamentosPageClient() {
         </div>
       )}
 
-      {/* Tabela de agendamentos */}
-      <div className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
-        {loading ? (
-          <div className="divide-y divide-[#E5E5E0]" aria-busy="true">
-            <div className="grid grid-cols-12 gap-4 bg-[#FAFAF8] px-4 py-2.5 text-xs font-medium text-[#71717A]">
-              <div className="col-span-3">Data e horário</div>
-              <div className="col-span-3">Paciente</div>
-              <div className="col-span-2">Status</div>
-              <div className="col-span-2">Observações</div>
-              <div className="col-span-2 text-right">Ações</div>
-            </div>
-            {Array.from({ length: 5 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="grid grid-cols-12 items-center gap-4 px-4 py-3.5"
-              >
-                <div className="col-span-3 space-y-1.5">
-                  <div className="h-4 w-24 animate-pulse rounded bg-[#F2F2EE]" />
-                  <div className="h-3 w-20 animate-pulse rounded bg-[#F7F7F5]" />
-                </div>
-                <div className="col-span-3">
-                  <div className="h-4 w-32 animate-pulse rounded bg-[#F2F2EE]" />
-                </div>
-                <div className="col-span-2">
-                  <div className="h-5 w-16 animate-pulse rounded-full bg-[#F2F2EE]" />
-                </div>
-                <div className="col-span-2">
-                  <div className="h-3 w-28 animate-pulse rounded bg-[#F7F7F5]" />
-                </div>
-                <div className="col-span-2 flex justify-end">
-                  <div className="h-7 w-20 animate-pulse rounded bg-[#F2F2EE]" />
+      {/* Timeline de agendamentos */}
+      {loading ? (
+        <div
+          className="overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]"
+          aria-busy="true"
+        >
+          {Array.from({ length: 5 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
+            >
+              <div className="flex items-center gap-4">
+                <div className="h-4 w-24 animate-pulse rounded bg-[var(--surface-2)]" />
+                <div className="size-2.5 rounded-full bg-[var(--surface-2)]" />
+                <div className="space-y-1.5">
+                  <div className="h-4 w-40 animate-pulse rounded bg-[var(--surface-2)]" />
+                  <div className="h-3 w-52 animate-pulse rounded bg-[var(--surface-2)]" />
                 </div>
               </div>
-            ))}
+              <div className="h-8 w-28 animate-pulse rounded-[10px] bg-[var(--surface-2)]" />
+            </div>
+          ))}
+        </div>
+      ) : agendamentos.length === 0 ? (
+        <div className="flex flex-col items-center rounded-[14px] border border-[var(--border)] bg-[var(--surface)] px-6 py-12 text-center">
+          <div className="flex size-11 items-center justify-center rounded-full bg-[var(--primary-soft)] text-[var(--primary)]">
+            <CalendarPlus className="size-5" strokeWidth={1.5} />
           </div>
-        ) : agendamentos.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium text-[#18181B]">
-              Nenhum agendamento encontrado.
-            </p>
-            <p className="mt-1 text-sm text-[#71717A]">
-              {temFiltrosAtivos
-                ? "Ajuste ou limpe os filtros para visualizar outros horários."
-                : "Crie o primeiro agendamento para organizar sua semana clínica."}
-            </p>
-            {!temFiltrosAtivos && (
+          <h2 className="mt-3.5 font-display text-base font-semibold text-[var(--text-1)]">
+            Nenhum agendamento encontrado
+          </h2>
+          <p className="mt-1 max-w-sm text-xs leading-relaxed text-[var(--text-3)]">
+            {temFiltrosAtivos
+              ? "Ajuste ou limpe os filtros selecionados para visualizar outros horários."
+              : "Agende a primeira sessão para organizar seus atendimentos da semana."}
+          </p>
+          <div className="mt-5 flex items-center gap-2">
+            {temFiltrosAtivos ? (
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
-                className="mt-4 rounded-md border-[#E5E5E0] text-[#18181B] hover:bg-[#FAFAF8]"
+                className="rounded-[10px]"
+                onClick={limparFiltros}
+              >
+                <RotateCcw className="size-3.5" />
+                Limpar filtros
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-[10px]"
                 onClick={abrirModalNovo}
               >
                 <Plus className="size-4" />
@@ -551,121 +604,143 @@ export default function AgendamentosPageClient() {
               </Button>
             )}
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#E5E5E0] bg-[#FAFAF8] text-xs font-medium text-[#71717A]">
-                  <th className="px-4 py-2.5 font-medium">Data e horário</th>
-                  <th className="px-4 py-2.5 font-medium">Paciente</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="hidden px-4 py-2.5 font-medium md:table-cell">
-                    Observações
-                  </th>
-                  <th className="px-4 py-2.5 text-right font-medium">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E5E0]">
-                {agendamentos.map((ag) => {
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {gruposPorDia.map((grupo) => (
+            <section
+              key={grupo.chave}
+              className="overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]"
+            >
+              <header className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-2)]/60 px-5 py-2.5">
+                <h2 className="font-display text-xs font-semibold tabular-nums text-[var(--text-2)]">
+                  {grupo.rotulo}
+                </h2>
+                <span className="text-xs tabular-nums text-[var(--text-3)]">
+                  {grupo.itens.length}{" "}
+                  {grupo.itens.length === 1 ? "sessão" : "sessões"}
+                </span>
+              </header>
+
+              <ol className="divide-y divide-[var(--border)]">
+                {grupo.itens.map((ag) => {
                   const paciente = pacientesPorId.get(ag.paciente_id);
                   const nomePaciente = paciente?.nome_completo ?? "Paciente";
 
                   return (
-                    <tr
+                    <li
                       key={ag.id}
-                      className="transition-colors hover:bg-[#FAFAF8]"
+                      className="flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-[var(--surface-2)] sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-                        <p className="text-sm font-medium text-[#18181B]">
-                          {formatarDia(ag.data_hora_inicio)}
-                        </p>
-                        <p className="text-xs text-[#71717A]">
-                          {formatarHora(ag.data_hora_inicio)} –{" "}
-                          {formatarHora(ag.data_hora_fim)}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Link
-                          href={`/pacientes/${ag.paciente_id}`}
-                          className="font-medium text-[#18181B] hover:text-[#1E3A34]"
-                        >
-                          {nomePaciente}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[ag.status]}`}
-                        >
-                          {STATUS_LABELS[ag.status]}
-                        </span>
-                      </td>
-                      <td className="hidden max-w-xs truncate px-4 py-3 text-xs text-[#52525B] md:table-cell">
-                        {ag.observacoes || "—"}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
-                          <select
-                            aria-label={`Alterar status do agendamento de ${nomePaciente}`}
-                            className="h-7 rounded-md border border-[#E5E5E0] bg-white px-2 text-xs text-[#52525B] outline-none focus-visible:border-[#1E3A34] focus-visible:ring-2 focus-visible:ring-[#1E3A34]/20 disabled:opacity-50"
-                            value={ag.status}
-                            disabled={atualizandoStatusId === ag.id}
-                            onChange={(e) =>
-                              void handleAlterarStatusRapido(
-                                ag,
-                                e.target.value as StatusAgendamento
-                              )
-                            }
-                          >
-                            {STATUS_OPCOES.map((st) => (
-                              <option key={st} value={st}>
-                                {STATUS_LABELS[st]}
-                              </option>
-                            ))}
-                          </select>
-
-                          <button
-                            type="button"
-                            onClick={() => abrirModalEditar(ag)}
-                            className="text-xs font-medium text-[#1E3A34] underline-offset-4 hover:underline"
-                          >
-                            Editar
-                          </button>
+                      <div className="flex min-w-0 items-start gap-4 sm:items-center">
+                        {/* Horário em destaque */}
+                        <div className="w-24 shrink-0 tabular-nums">
+                          <p className="text-sm font-semibold text-[var(--text-1)]">
+                            {formatarHora(ag.data_hora_inicio)}
+                          </p>
+                          <p className="text-xs text-[var(--text-3)]">
+                            até {formatarHora(ag.data_hora_fim)}
+                          </p>
                         </div>
-                      </td>
-                    </tr>
+
+                        {/* Indicador vertical / ponto de status */}
+                        <div
+                          className="mt-1.5 flex shrink-0 flex-col items-center sm:mt-0"
+                          aria-hidden="true"
+                        >
+                          <span
+                            className={`h-8 w-1 rounded-full ${STATUS_DOT_CLASSES[ag.status]}`}
+                          />
+                        </div>
+
+                        {/* Paciente, badge e observação */}
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              href={`/pacientes/${ag.paciente_id}`}
+                              className="truncate text-sm font-semibold text-[var(--text-1)] transition-colors hover:text-[var(--primary)]"
+                            >
+                              {nomePaciente}
+                            </Link>
+                            <span
+                              className={`inline-flex items-center rounded-[7px] px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASSES[ag.status]}`}
+                            >
+                              {STATUS_LABELS[ag.status]}
+                            </span>
+                          </div>
+                          {ag.observacoes && (
+                            <p className="max-w-xl truncate text-xs text-[var(--text-2)]">
+                              {ag.observacoes}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Ações à direita */}
+                      <div className="flex shrink-0 items-center justify-end gap-2 sm:pl-4">
+                        <select
+                          aria-label={`Alterar status do agendamento de ${nomePaciente}`}
+                          className="h-8 rounded-[10px] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--text-1)] outline-none focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] disabled:opacity-50"
+                          value={ag.status}
+                          disabled={atualizandoStatusId === ag.id}
+                          onChange={(e) =>
+                            void handleAlterarStatusRapido(
+                              ag,
+                              e.target.value as StatusAgendamento
+                            )
+                          }
+                        >
+                          {STATUS_OPCOES.map((st) => (
+                            <option key={st} value={st}>
+                              {STATUS_LABELS[st]}
+                            </option>
+                          ))}
+                        </select>
+
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => abrirModalEditar(ag)}
+                          className="h-8 rounded-[10px] px-3 text-xs"
+                        >
+                          Editar
+                        </Button>
+                      </div>
+                    </li>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+              </ol>
+            </section>
+          ))}
+        </div>
+      )}
 
       {/* Modal Novo Agendamento */}
       {modalNovoAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/30 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="titulo-novo-agendamento"
         >
-          <div className="w-full max-w-lg rounded-lg border border-[#E5E5E0] bg-white">
-            <div className="flex items-start justify-between gap-4 border-b border-[#E5E5E0] px-5 py-4">
+          <div className="w-full max-w-lg overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2
                   id="titulo-novo-agendamento"
-                  className="font-serif text-lg font-semibold text-[#18181B]"
+                  className="font-display text-lg font-semibold text-[var(--text-1)]"
                 >
                   Novo agendamento
                 </h2>
-                <p className="mt-0.5 text-xs text-[#71717A]">
+                <p className="mt-0.5 text-xs text-[var(--text-3)]">
                   Defina o paciente e o intervalo de horário da sessão.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalNovoAberto(false)}
-                className="rounded-md p-1 text-[#71717A] transition-colors hover:bg-[#F7F7F5] hover:text-[#18181B]"
+                className="rounded-md p-1 text-[var(--text-3)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
                 aria-label="Fechar modal"
               >
                 <X className="size-4" />
@@ -676,7 +751,7 @@ export default function AgendamentosPageClient() {
               {erroNovo && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-md border border-[#B42318]/25 bg-[#FEF3F2] px-3 py-2 text-sm text-[#B42318]"
+                  className="flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]"
                 >
                   <AlertCircle className="mt-0.5 size-4 shrink-0" />
                   <span>{erroNovo}</span>
@@ -686,7 +761,7 @@ export default function AgendamentosPageClient() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="novo-paciente"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Paciente *
                 </label>
@@ -711,7 +786,7 @@ export default function AgendamentosPageClient() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="novo-inicio"
-                    className="text-xs font-medium text-[#52525B]"
+                    className="text-xs font-medium text-[var(--text-2)]"
                   >
                     Início *
                   </label>
@@ -721,7 +796,7 @@ export default function AgendamentosPageClient() {
                     value={novoInicio}
                     onChange={(e) => setNovoInicio(e.target.value)}
                     disabled={salvandoNovo}
-                    className="rounded-md border-[#E5E5E0] bg-white tabular-nums focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                    className={`h-9 tabular-nums ${inputClasses}`}
                     required
                   />
                 </div>
@@ -729,7 +804,7 @@ export default function AgendamentosPageClient() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="novo-fim"
-                    className="text-xs font-medium text-[#52525B]"
+                    className="text-xs font-medium text-[var(--text-2)]"
                   >
                     Término *
                   </label>
@@ -739,7 +814,7 @@ export default function AgendamentosPageClient() {
                     value={novoFim}
                     onChange={(e) => setNovoFim(e.target.value)}
                     disabled={salvandoNovo}
-                    className="rounded-md border-[#E5E5E0] bg-white tabular-nums focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                    className={`h-9 tabular-nums ${inputClasses}`}
                     required
                   />
                 </div>
@@ -748,7 +823,7 @@ export default function AgendamentosPageClient() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="novo-obs"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Observações
                 </label>
@@ -759,24 +834,24 @@ export default function AgendamentosPageClient() {
                   value={novoObs}
                   onChange={(e) => setNovoObs(e.target.value)}
                   disabled={salvandoNovo}
-                  className="rounded-md border-[#E5E5E0] bg-white focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                  className={inputClasses}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-[#E5E5E0] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-4">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => setModalNovoAberto(false)}
                   disabled={salvandoNovo}
-                  className="rounded-md border-[#E5E5E0] bg-white text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
+                  className="rounded-[10px]"
                 >
                   Cancelar
                 </Button>
                 <Button
                   type="submit"
                   disabled={salvandoNovo}
-                  className="rounded-md bg-[#1E3A34] text-white hover:bg-[#162B26]"
+                  className="rounded-[10px]"
                 >
                   {salvandoNovo ? (
                     <>
@@ -796,21 +871,21 @@ export default function AgendamentosPageClient() {
       {/* Modal Editar Agendamento */}
       {editando && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/30 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="titulo-editar-agendamento"
         >
-          <div className="w-full max-w-lg rounded-lg border border-[#E5E5E0] bg-white">
-            <div className="flex items-start justify-between gap-4 border-b border-[#E5E5E0] px-5 py-4">
+          <div className="w-full max-w-lg overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2
                   id="titulo-editar-agendamento"
-                  className="font-serif text-lg font-semibold text-[#18181B]"
+                  className="font-display text-lg font-semibold text-[var(--text-1)]"
                 >
                   Editar agendamento
                 </h2>
-                <p className="mt-0.5 text-xs text-[#71717A]">
+                <p className="mt-0.5 text-xs text-[var(--text-3)]">
                   {pacientesPorId.get(editando.paciente_id)?.nome_completo ??
                     "Paciente"}
                 </p>
@@ -818,7 +893,7 @@ export default function AgendamentosPageClient() {
               <button
                 type="button"
                 onClick={() => setEditando(null)}
-                className="rounded-md p-1 text-[#71717A] transition-colors hover:bg-[#F7F7F5] hover:text-[#18181B]"
+                className="rounded-md p-1 text-[var(--text-3)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
                 aria-label="Fechar modal"
               >
                 <X className="size-4" />
@@ -829,7 +904,7 @@ export default function AgendamentosPageClient() {
               {erroEdit && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-md border border-[#B42318]/25 bg-[#FEF3F2] px-3 py-2 text-sm text-[#B42318]"
+                  className="flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]"
                 >
                   <AlertCircle className="mt-0.5 size-4 shrink-0" />
                   <span>{erroEdit}</span>
@@ -839,7 +914,7 @@ export default function AgendamentosPageClient() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit-status"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Status
                 </label>
@@ -864,7 +939,7 @@ export default function AgendamentosPageClient() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="edit-inicio"
-                    className="text-xs font-medium text-[#52525B]"
+                    className="text-xs font-medium text-[var(--text-2)]"
                   >
                     Início
                   </label>
@@ -874,7 +949,7 @@ export default function AgendamentosPageClient() {
                     value={editInicio}
                     onChange={(e) => setEditInicio(e.target.value)}
                     disabled={salvandoEdit}
-                    className="rounded-md border-[#E5E5E0] bg-white tabular-nums focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                    className={`h-9 tabular-nums ${inputClasses}`}
                     required
                   />
                 </div>
@@ -882,7 +957,7 @@ export default function AgendamentosPageClient() {
                 <div className="space-y-1.5">
                   <label
                     htmlFor="edit-fim"
-                    className="text-xs font-medium text-[#52525B]"
+                    className="text-xs font-medium text-[var(--text-2)]"
                   >
                     Término
                   </label>
@@ -892,7 +967,7 @@ export default function AgendamentosPageClient() {
                     value={editFim}
                     onChange={(e) => setEditFim(e.target.value)}
                     disabled={salvandoEdit}
-                    className="rounded-md border-[#E5E5E0] bg-white tabular-nums focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                    className={`h-9 tabular-nums ${inputClasses}`}
                     required
                   />
                 </div>
@@ -901,7 +976,7 @@ export default function AgendamentosPageClient() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit-obs"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Observações
                 </label>
@@ -911,24 +986,24 @@ export default function AgendamentosPageClient() {
                   value={editObs}
                   onChange={(e) => setEditObs(e.target.value)}
                   disabled={salvandoEdit}
-                  className="rounded-md border-[#E5E5E0] bg-white focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                  className={inputClasses}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-[#E5E5E0] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-4">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => setEditando(null)}
                   disabled={salvandoEdit}
-                  className="rounded-md border-[#E5E5E0] bg-white text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
+                  className="rounded-[10px]"
                 >
                   Cancelar
                 </Button>
                 <Button
                   type="submit"
                   disabled={salvandoEdit}
-                  className="rounded-md bg-[#1E3A34] text-white hover:bg-[#162B26]"
+                  className="rounded-[10px]"
                 >
                   {salvandoEdit ? (
                     <>

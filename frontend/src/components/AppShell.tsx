@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 
+import { CogniaLogo } from "@/components/CogniaLogo";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -43,11 +45,11 @@ function AppShellInner({ children }: { children: ReactNode }) {
 
   return (
     <ProtectedRoute>
-      <div className="flex min-h-screen bg-[#F7F7F5] text-[#18181B]">
+      <div className="flex min-h-screen bg-[var(--bg)] text-[var(--text-1)]">
         {/* Overlay mobile */}
         {mobileMenuOpen && (
           <div
-            className="fixed inset-0 z-30 bg-[#18181B]/20 lg:hidden"
+            className="fixed inset-0 z-30 bg-black/30 lg:hidden"
             onClick={() => setMobileMenuOpen(false)}
           />
         )}
@@ -55,29 +57,24 @@ function AppShellInner({ children }: { children: ReactNode }) {
         {/* Sidebar fixa (240px) */}
         <aside
           className={cn(
-            "fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-[#E5E5E0] bg-white transition-transform duration-200 lg:static lg:translate-x-0",
+            "fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] transition-transform duration-200 lg:static lg:translate-x-0",
             mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
           )}
         >
-          <div className="flex h-16 items-center justify-between border-b border-[#E5E5E0] px-5">
+          <div className="flex h-16 items-center justify-between border-b border-[var(--border)] px-4">
             <Link
               href="/pacientes"
-              className="block"
+              className="block rounded-md outline-none focus-visible:shadow-[var(--focus-ring)]"
               onClick={() => setMobileMenuOpen(false)}
             >
-              <p className="font-serif text-lg font-semibold leading-tight tracking-tight text-[#18181B]">
-                CognIA
-              </p>
-              <p className="text-[11px] font-medium tracking-wide text-[#71717A]">
-                Prontuário Clínico
-              </p>
+              <CogniaLogo variant="horizontal" size="sm" />
             </Link>
 
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="text-[#52525B] lg:hidden"
+              className="lg:hidden"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Fechar menu"
             >
@@ -100,17 +97,18 @@ function AppShellInner({ children }: { children: ReactNode }) {
                   href={item.href}
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
-                    "relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
+                    "relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors outline-none focus-visible:shadow-[var(--focus-ring)]",
                     isActive
-                      ? "bg-[#F0F2F0] font-medium text-[#1E3A34] before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-[#1E3A34]"
-                      : "text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
+                      ? "bg-[var(--primary-soft)] font-medium text-[var(--primary)] before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-[var(--primary)]"
+                      : "text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
                   )}
                 >
                   <Icon
                     className={cn(
                       "size-4 shrink-0",
-                      isActive ? "text-[#1E3A34]" : "text-[#71717A]"
+                      isActive ? "text-[var(--primary)]" : "text-[var(--text-3)]"
                     )}
+                    strokeWidth={1.75}
                   />
                   <span>{item.label}</span>
                 </Link>
@@ -118,13 +116,18 @@ function AppShellInner({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          <div className="border-t border-[#E5E5E0] p-3">
+          <div className="space-y-2.5 border-t border-[var(--border)] p-3">
+            <ThemeToggle className="w-full" />
+
             <button
               type="button"
               onClick={logout}
-              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm text-[#52525B] transition-colors hover:bg-[#F7F7F5] hover:text-[#18181B]"
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm text-[var(--text-2)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-1)] outline-none focus-visible:shadow-[var(--focus-ring)]"
             >
-              <LogOut className="size-4 shrink-0 text-[#71717A]" />
+              <LogOut
+                className="size-4 shrink-0 text-[var(--text-3)]"
+                strokeWidth={1.75}
+              />
               <span>Sair</span>
             </button>
           </div>
@@ -132,20 +135,17 @@ function AppShellInner({ children }: { children: ReactNode }) {
 
         {/* Área principal */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 items-center gap-3 border-b border-[#E5E5E0] bg-white px-4 lg:hidden">
+          <header className="flex h-14 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 lg:hidden">
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="text-[#52525B]"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Abrir menu"
             >
               <Menu className="size-5" />
             </Button>
-            <span className="font-serif text-base font-semibold tracking-tight text-[#18181B]">
-              CognIA
-            </span>
+            <CogniaLogo variant="horizontal" size="sm" />
           </header>
 
           <main className="flex-1 px-6 py-7 lg:px-10 lg:py-8">{children}</main>
@@ -159,8 +159,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#F7F7F5]">
-          <div className="flex items-center gap-2 text-sm text-[#71717A]">
+        <div className="flex min-h-screen items-center justify-center bg-[var(--bg)]">
+          <div className="flex items-center gap-2 text-sm text-[var(--text-3)]">
             <Loader2 className="size-4 animate-spin" />
             <span>Carregando...</span>
           </div>

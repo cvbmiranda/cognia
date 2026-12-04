@@ -13,6 +13,28 @@ import { ApiError } from "@/lib/api";
 import { pacientesService } from "@/services/pacientes";
 import type { Paciente, PacienteUpdate } from "@/types/api";
 
+const AVATAR_TONES = [
+  "bg-[var(--primary-soft)] text-[var(--primary)]",
+  "bg-[var(--accent-soft)] text-[var(--accent)]",
+  "bg-[var(--info-bg)] text-[var(--info)]",
+  "bg-[var(--success-bg)] text-[var(--success)]",
+];
+
+function obterIniciais(nome: string): string {
+  const partes = nome.trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "?";
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return `${partes[0][0]}${partes[partes.length - 1][0]}`.toUpperCase();
+}
+
+function obterTomAvatar(nome: string): string {
+  let hash = 0;
+  for (let i = 0; i < nome.length; i += 1) {
+    hash = (hash * 31 + nome.charCodeAt(i)) | 0;
+  }
+  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+}
+
 function formatarData(iso: string | null): string {
   if (!iso) return "—";
   return new Intl.DateTimeFormat("pt-BR", {
@@ -21,6 +43,9 @@ function formatarData(iso: string | null): string {
     year: "numeric",
   }).format(new Date(iso));
 }
+
+const inputClasses =
+  "rounded-[10px] border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-1)] placeholder:text-[var(--text-3)] focus-visible:border-[var(--primary)] focus-visible:shadow-[var(--focus-ring)] focus-visible:ring-0";
 
 function PacienteDetalheContent() {
   const params = useParams<{ id: string }>();
@@ -154,27 +179,30 @@ function PacienteDetalheContent() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl space-y-6" aria-busy="true">
-        <div className="h-4 w-36 animate-pulse rounded bg-[#ECECE7]" />
-        <div className="space-y-2">
-          <div className="h-7 w-64 animate-pulse rounded bg-[#ECECE7]" />
-          <div className="h-4 w-48 animate-pulse rounded bg-[#F2F2EE]" />
+      <div className="mx-auto max-w-[1400px] space-y-6" aria-busy="true">
+        <div className="h-4 w-36 animate-pulse rounded bg-[var(--surface-2)]" />
+        <div className="flex items-center gap-3.5">
+          <div className="size-11 animate-pulse rounded-full bg-[var(--surface-2)]" />
+          <div className="space-y-2">
+            <div className="h-7 w-64 animate-pulse rounded bg-[var(--surface-2)]" />
+            <div className="h-4 w-48 animate-pulse rounded bg-[var(--surface-2)]" />
+          </div>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="h-36 animate-pulse rounded-lg border border-[#E5E5E0] bg-white" />
-          <div className="h-36 animate-pulse rounded-lg border border-[#E5E5E0] bg-white" />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="h-36 animate-pulse rounded-[14px] border border-[var(--border)] bg-[var(--surface)]" />
+          <div className="h-36 animate-pulse rounded-[14px] border border-[var(--border)] bg-[var(--surface)]" />
         </div>
-        <div className="h-64 animate-pulse rounded-lg border border-[#E5E5E0] bg-white" />
+        <div className="h-64 animate-pulse rounded-[14px] border border-[var(--border)] bg-[var(--surface)]" />
       </div>
     );
   }
 
   if (!paciente) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="mx-auto max-w-[1400px] space-y-4">
         <Link
           href="/pacientes"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#71717A] transition-colors hover:text-[#18181B]"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-3)] transition-colors hover:text-[var(--text-1)]"
         >
           <ArrowLeft className="size-3.5" />
           Voltar para pacientes
@@ -182,7 +210,7 @@ function PacienteDetalheContent() {
 
         <div
           role="alert"
-          className="flex items-center gap-2.5 rounded-lg border border-[#B42318]/25 bg-white px-5 py-4 text-sm text-[#B42318]"
+          className="flex items-center gap-2.5 rounded-[14px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-5 py-4 text-sm text-[var(--danger)]"
         >
           <AlertCircle className="size-4 shrink-0" />
           <span>{erro ?? "Paciente não encontrado."}</span>
@@ -192,65 +220,61 @@ function PacienteDetalheContent() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-[1400px] space-y-6">
       <Link
         href="/pacientes"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#71717A] transition-colors hover:text-[#18181B]"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-3)] transition-colors hover:text-[var(--text-1)]"
       >
         <ArrowLeft className="size-3.5" />
         Voltar para pacientes
       </Link>
 
       {/* Cabeçalho do prontuário */}
-      <div className="flex flex-col gap-4 border-b border-[#E5E5E0] pb-5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#18181B]">
-              {paciente.nome_completo}
-            </h1>
-            <span
-              className={
-                paciente.ativo
-                  ? "inline-flex items-center rounded-full bg-[#F0F2F0] px-2.5 py-0.5 text-xs font-medium text-[#1E3A34]"
-                  : "inline-flex items-center rounded-full bg-[#F2F2EE] px-2.5 py-0.5 text-xs font-medium text-[#71717A]"
-              }
-            >
-              {paciente.ativo ? "Ativo" : "Inativo"}
-            </span>
-          </div>
+      <header className="flex flex-col gap-4 border-b border-[var(--border)] pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3.5 sm:items-center">
+          <span
+            aria-hidden="true"
+            className={`flex size-11 shrink-0 items-center justify-center rounded-full font-display text-sm font-semibold ${obterTomAvatar(paciente.nome_completo)}`}
+          >
+            {obterIniciais(paciente.nome_completo)}
+          </span>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#71717A]">
-            <span className="tabular-nums">
-              {paciente.telefone || "Sem telefone"}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">
-              Cadastro em {formatarData(paciente.created_at)}
-            </span>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-[28px] leading-tight font-semibold tracking-[-0.02em] text-[var(--text-1)]">
+                {paciente.nome_completo}
+              </h1>
+              <span
+                className={
+                  paciente.ativo
+                    ? "inline-flex items-center rounded-[7px] bg-[var(--success-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--success)]"
+                    : "inline-flex items-center rounded-[7px] bg-[var(--neutral-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--neutral-badge)]"
+                }
+              >
+                {paciente.ativo ? "Ativo" : "Inativo"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--text-3)]">
+              <span className="tabular-nums">
+                {paciente.telefone || "Sem telefone"}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">
+                Cadastro em {formatarData(paciente.created_at)}
+              </span>
+            </div>
           </div>
         </div>
 
+        {/* Hierarquia inequívoca: Ghost / Secondary / Primary */}
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant="outline"
-            onClick={abrirModalEditar}
-            className="h-9 rounded-md border-[#E5E5E0] bg-white px-3 text-sm font-medium text-[#18181B] hover:bg-[#FAFAF8]"
-          >
-            <Pencil className="size-3.5 text-[#52525B]" />
-            Editar cadastro
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
+            variant="ghost"
             onClick={() => void handleAlternarStatus()}
             disabled={alternandoStatus}
-            className={
-              paciente.ativo
-                ? "h-9 rounded-md border-[#E5E5E0] bg-white px-3 text-sm font-medium text-[#52525B] hover:border-[#B42318]/30 hover:bg-[#FEF3F2] hover:text-[#B42318]"
-                : "h-9 rounded-md border-[#E5E5E0] bg-white px-3 text-sm font-medium text-[#1E3A34] hover:bg-[#F0F2F0]"
-            }
+            className="h-9 rounded-[10px] px-3 text-sm"
           >
             {alternandoStatus && <Loader2 className="size-3.5 animate-spin" />}
             {paciente.ativo ? "Inativar" : "Reativar"}
@@ -258,55 +282,63 @@ function PacienteDetalheContent() {
 
           <Button
             type="button"
-            onClick={() => setModalNovaEvolucaoAberto(true)}
-            className="h-9 rounded-md bg-[#1E3A34] px-3.5 text-sm font-medium text-white hover:bg-[#162B26]"
+            variant="secondary"
+            onClick={abrirModalEditar}
+            className="h-9 rounded-[10px] px-3.5 text-sm"
           >
-            <Plus className="size-4" />
+            <Pencil className="size-3.5" strokeWidth={1.75} />
+            Editar cadastro
+          </Button>
+
+          <Button
+            type="button"
+            onClick={() => setModalNovaEvolucaoAberto(true)}
+            className="h-9 rounded-[10px] px-4 text-sm"
+          >
+            <Plus className="size-4" strokeWidth={2} />
             Nova evolução
           </Button>
         </div>
-      </div>
+      </header>
 
       {erro && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-lg border border-[#B42318]/25 bg-white px-4 py-3 text-sm text-[#B42318]"
+          className="flex items-center gap-2 rounded-[14px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-4 py-3 text-sm text-[var(--danger)]"
         >
           <AlertCircle className="size-4 shrink-0" />
           <span>{erro}</span>
         </div>
       )}
 
-      {/* Dados cadastrais e síntese clínica */}
-      <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
-        <div className="grid divide-y divide-[#E5E5E0] md:grid-cols-2 md:divide-x md:divide-y-0">
-          <div className="p-5">
-            <h2 className="text-xs font-medium tracking-wide text-[#71717A] uppercase">
-              Queixa principal
-            </h2>
-            <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-[#18181B]">
-              {paciente.queixa_principal || (
-                <span className="text-[#71717A]">
-                  Nenhuma queixa principal registrada.
-                </span>
-              )}
-            </p>
-          </div>
+      {/* Queixa principal e Objetivos terapêuticos em 2 colunas */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-5">
+          <h2 className="text-[13px] font-medium text-[var(--text-2)]">
+            Queixa principal
+          </h2>
+          <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-1)]">
+            {paciente.queixa_principal || (
+              <span className="text-[var(--text-3)]">
+                Nenhuma queixa principal registrada.
+              </span>
+            )}
+          </p>
+        </section>
 
-          <div className="p-5">
-            <h2 className="text-xs font-medium tracking-wide text-[#71717A] uppercase">
-              Objetivos terapêuticos
-            </h2>
-            <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-[#18181B]">
-              {paciente.objetivos_terapeuticos || (
-                <span className="text-[#71717A]">
-                  Nenhum objetivo terapêutico registrado.
-                </span>
-              )}
-            </p>
-          </div>
-        </div>
-      </section>
+        <section className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-5">
+          <h2 className="text-[13px] font-medium text-[var(--text-2)]">
+            Objetivos terapêuticos
+          </h2>
+          <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-[var(--text-1)]">
+            {paciente.objetivos_terapeuticos || (
+              <span className="text-[var(--text-3)]">
+                Nenhum objetivo terapêutico registrado.
+              </span>
+            )}
+          </p>
+        </section>
+      </div>
 
       {/* Histórico de evoluções e agendamentos */}
       <EvolucoesPacienteSection
@@ -319,28 +351,28 @@ function PacienteDetalheContent() {
       {/* Modal Editar Cadastro */}
       {modalEditarAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18181B]/30 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="titulo-editar-paciente"
         >
-          <div className="w-full max-w-lg rounded-lg border border-[#E5E5E0] bg-white">
-            <div className="flex items-start justify-between gap-4 border-b border-[#E5E5E0] px-5 py-4">
+          <div className="w-full max-w-lg overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)]">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2
                   id="titulo-editar-paciente"
-                  className="font-serif text-lg font-semibold text-[#18181B]"
+                  className="font-display text-lg font-semibold text-[var(--text-1)]"
                 >
                   Editar cadastro
                 </h2>
-                <p className="mt-0.5 text-xs text-[#71717A]">
+                <p className="mt-0.5 text-xs text-[var(--text-3)]">
                   Atualize os dados cadastrais e o contexto clínico do paciente.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalEditarAberto(false)}
-                className="rounded-md p-1 text-[#71717A] transition-colors hover:bg-[#F7F7F5] hover:text-[#18181B]"
+                className="rounded-md p-1 text-[var(--text-3)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
                 aria-label="Fechar modal"
               >
                 <X className="size-4" />
@@ -351,7 +383,7 @@ function PacienteDetalheContent() {
               {erroForm && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-md border border-[#B42318]/25 bg-[#FEF3F2] px-3 py-2 text-sm text-[#B42318]"
+                  className="flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/30 bg-[var(--danger-bg)] px-3.5 py-2.5 text-sm text-[var(--danger)]"
                 >
                   <AlertCircle className="mt-0.5 size-4 shrink-0" />
                   <span>{erroForm}</span>
@@ -361,7 +393,7 @@ function PacienteDetalheContent() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit_nome"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Nome completo *
                 </label>
@@ -370,7 +402,7 @@ function PacienteDetalheContent() {
                   value={nomeCompleto}
                   onChange={(e) => setNomeCompleto(e.target.value)}
                   disabled={salvando}
-                  className="rounded-md border-[#E5E5E0] bg-white focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                  className={`h-9 ${inputClasses}`}
                   required
                 />
               </div>
@@ -378,7 +410,7 @@ function PacienteDetalheContent() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit_telefone"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Telefone
                 </label>
@@ -387,14 +419,14 @@ function PacienteDetalheContent() {
                   value={telefone}
                   onChange={(e) => setTelefone(e.target.value)}
                   disabled={salvando}
-                  className="rounded-md border-[#E5E5E0] bg-white focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                  className={`h-9 ${inputClasses}`}
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit_queixa"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Queixa principal
                 </label>
@@ -404,14 +436,14 @@ function PacienteDetalheContent() {
                   value={queixaPrincipal}
                   onChange={(e) => setQueixaPrincipal(e.target.value)}
                   disabled={salvando}
-                  className="rounded-md border-[#E5E5E0] bg-white focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                  className={inputClasses}
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit_objetivos"
-                  className="text-xs font-medium text-[#52525B]"
+                  className="text-xs font-medium text-[var(--text-2)]"
                 >
                   Objetivos terapêuticos
                 </label>
@@ -421,24 +453,24 @@ function PacienteDetalheContent() {
                   value={objetivosTerapeuticos}
                   onChange={(e) => setObjetivosTerapeuticos(e.target.value)}
                   disabled={salvando}
-                  className="rounded-md border-[#E5E5E0] bg-white focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
+                  className={inputClasses}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-[#E5E5E0] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-4">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => setModalEditarAberto(false)}
                   disabled={salvando}
-                  className="rounded-md border-[#E5E5E0] bg-white text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
+                  className="rounded-[10px]"
                 >
                   Cancelar
                 </Button>
                 <Button
                   type="submit"
                   disabled={salvando}
-                  className="rounded-md bg-[#1E3A34] text-white hover:bg-[#162B26]"
+                  className="rounded-[10px]"
                 >
                   {salvando ? (
                     <>
@@ -462,7 +494,7 @@ export default function PacienteDetalhePage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto flex max-w-5xl items-center justify-center py-20 text-sm text-[#71717A]">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-center py-20 text-sm text-[var(--text-3)]">
           <Loader2 className="mr-2 size-4 animate-spin" />
           Carregando prontuário...
         </div>
