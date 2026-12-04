@@ -2,27 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  AlertCircle,
-  CalendarCheck2,
-  ChevronRight,
-  ClipboardList,
-  Clock,
-  FileCheck2,
-  FileEdit,
-  Loader2,
-  RotateCcw,
-  SlidersHorizontal,
-} from "lucide-react";
+import { AlertCircle, RotateCcw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api";
 import { relatoriosService } from "@/services/relatorios";
@@ -32,8 +14,11 @@ const FORMATOS_ORDEM: FormatoDocumento[] = ["SOAP", "DAP", "LIVRE"];
 
 function formatarDataHora(iso: string): string {
   return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   }).format(new Date(iso));
 }
 
@@ -103,27 +88,29 @@ export default function PainelPageClient() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
+      {/* Cabeçalho e filtro de período */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Painel</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#18181B]">
+            Painel
+          </h1>
+          <p className="mt-1 text-sm text-[#52525B]">
             Pendências clínicas, indicadores da agenda e uso da IA no período.
           </p>
         </div>
 
-        {/* Filtro de período */}
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
             <label
               htmlFor="painel-de"
-              className="text-xs font-medium text-muted-foreground"
+              className="block text-xs font-medium text-[#71717A]"
             >
               De
             </label>
             <Input
               id="painel-de"
               type="date"
-              className="w-40"
+              className="h-9 w-36 rounded-md border-[#E5E5E0] bg-white text-xs tabular-nums text-[#18181B] focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
               value={dataInicio}
               onChange={(e) => {
                 setLoading(true);
@@ -135,14 +122,14 @@ export default function PainelPageClient() {
           <div className="space-y-1">
             <label
               htmlFor="painel-ate"
-              className="text-xs font-medium text-muted-foreground"
+              className="block text-xs font-medium text-[#71717A]"
             >
               Até
             </label>
             <Input
               id="painel-ate"
               type="date"
-              className="w-40"
+              className="h-9 w-36 rounded-md border-[#E5E5E0] bg-white text-xs tabular-nums text-[#18181B] focus-visible:border-[#1E3A34] focus-visible:ring-[#1E3A34]/20"
               value={dataFim}
               onChange={(e) => {
                 setLoading(true);
@@ -155,12 +142,12 @@ export default function PainelPageClient() {
             <Button
               type="button"
               variant="outline"
-              size="icon"
+              size="sm"
               onClick={limparFiltros}
-              title="Limpar período"
-              aria-label="Limpar período"
+              className="h-9 rounded-md border-[#E5E5E0] bg-white px-2.5 text-xs text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
             >
-              <RotateCcw className="size-4" />
+              <RotateCcw className="size-3.5" />
+              Limpar
             </Button>
           )}
         </div>
@@ -169,7 +156,7 @@ export default function PainelPageClient() {
       {erro && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#B42318]/25 bg-white px-4 py-3 text-sm text-[#B42318]"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="size-4 shrink-0" />
@@ -179,6 +166,7 @@ export default function PainelPageClient() {
             type="button"
             variant="outline"
             size="sm"
+            className="rounded-md border-[#E5E5E0] bg-white text-[#18181B] hover:bg-[#FAFAF8]"
             onClick={tentarNovamente}
           >
             Tentar novamente
@@ -187,186 +175,216 @@ export default function PainelPageClient() {
       )}
 
       {loading && !resumo ? (
-        <div className="flex items-center justify-center rounded-xl border bg-card py-16 text-sm text-muted-foreground">
-          <Loader2 className="mr-2 size-4 animate-spin" />
-          Carregando indicadores...
+        <div className="space-y-6" aria-busy="true">
+          <div className="grid grid-cols-1 divide-y divide-[#E5E5E0] rounded-lg border border-[#E5E5E0] bg-white sm:grid-cols-2 md:grid-cols-4 md:divide-x md:divide-y-0">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="space-y-2 p-5">
+                <div className="h-3 w-28 animate-pulse rounded bg-[#F2F2EE]" />
+                <div className="h-7 w-16 animate-pulse rounded bg-[#F2F2EE]" />
+                <div className="h-3 w-36 animate-pulse rounded bg-[#F7F7F5]" />
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="h-52 animate-pulse rounded-lg border border-[#E5E5E0] bg-white" />
+            <div className="h-52 animate-pulse rounded-lg border border-[#E5E5E0] bg-white" />
+          </div>
         </div>
       ) : resumo ? (
         <>
-          {/* Cards de métricas no topo */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription className="flex items-center justify-between">
-                  <span>Pendências totais</span>
-                  <ClipboardList className="size-4 text-muted-foreground" />
-                </CardDescription>
-                <CardTitle className="text-2xl font-semibold tabular-nums">
-                  {totalPendencias}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                {resumo.pendencias.sessoes_sem_evolucao.length} sessões e{" "}
-                {resumo.pendencias.evolucoes_pendentes.length} evoluções em
-                aberto
-              </CardContent>
-            </Card>
+          {/* Faixa unificada de indicadores */}
+          <div className="grid grid-cols-1 divide-y divide-[#E5E5E0] rounded-lg border border-[#E5E5E0] bg-white sm:grid-cols-2 md:grid-cols-4 md:divide-x md:divide-y-0">
+            <div className="p-5">
+              <p className="text-xs font-medium text-[#71717A]">
+                Pendências totais
+              </p>
+              <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#18181B]">
+                {totalPendencias}
+              </p>
+              <p className="mt-1 text-xs tabular-nums text-[#71717A]">
+                {resumo.pendencias.sessoes_sem_evolucao.length} sessões ·{" "}
+                {resumo.pendencias.evolucoes_pendentes.length} evoluções
+              </p>
+            </div>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription className="flex items-center justify-between">
-                  <span>Sessões concluídas</span>
-                  <CalendarCheck2 className="size-4 text-muted-foreground" />
-                </CardDescription>
-                <CardTitle className="text-2xl font-semibold tabular-nums">
-                  {resumo.agenda.concluido}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
+            <div className="p-5">
+              <p className="text-xs font-medium text-[#71717A]">
+                Sessões concluídas
+              </p>
+              <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#18181B]">
+                {resumo.agenda.concluido}
+              </p>
+              <p className="mt-1 text-xs text-[#71717A]">
                 Comparecimento:{" "}
-                <span className="font-medium text-foreground">
+                <span className="font-medium tabular-nums text-[#18181B]">
                   {formatarPercentual(resumo.agenda.taxa_comparecimento)}
                 </span>
-              </CardContent>
-            </Card>
+              </p>
+            </div>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription className="flex items-center justify-between">
-                  <span>Evoluções finalizadas</span>
-                  <FileCheck2 className="size-4 text-muted-foreground" />
-                </CardDescription>
-                <CardTitle className="text-2xl font-semibold tabular-nums">
-                  {resumo.uso_ia.total_finalizadas}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                De {resumo.uso_ia.total_evolucoes} evolução(ões) registrada(s)
-              </CardContent>
-            </Card>
+            <div className="p-5">
+              <p className="text-xs font-medium text-[#71717A]">
+                Evoluções finalizadas
+              </p>
+              <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#18181B]">
+                {resumo.uso_ia.total_finalizadas}
+              </p>
+              <p className="mt-1 text-xs tabular-nums text-[#71717A]">
+                De {resumo.uso_ia.total_evolucoes} registrada(s)
+              </p>
+            </div>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription className="flex items-center justify-between">
-                  <span>Média de edição da IA</span>
-                  <SlidersHorizontal className="size-4 text-muted-foreground" />
-                </CardDescription>
-                <CardTitle className="text-2xl font-semibold tabular-nums">
-                  {formatarPercentual(resumo.uso_ia.media_taxa_edicao_ia)}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                Alteração média entre rascunho e texto final
-              </CardContent>
-            </Card>
+            <div className="p-5">
+              <p className="text-xs font-medium text-[#71717A]">
+                Média de edição da IA
+              </p>
+              <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#18181B]">
+                {formatarPercentual(resumo.uso_ia.media_taxa_edicao_ia)}
+              </p>
+              <p className="mt-1 text-xs text-[#71717A]">
+                Diferença entre rascunho e final
+              </p>
+            </div>
           </div>
 
-          {/* Listas de pendências */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
+          {/* Listas de pendências em tabelas densas */}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
+              <div className="border-b border-[#E5E5E0] px-4 py-3.5">
+                <h2 className="text-sm font-semibold text-[#18181B]">
                   Sessões concluídas sem evolução finalizada
-                </CardTitle>
-                <CardDescription>
-                  Atendimentos concluídos que ainda aguardam evolução assinada.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {resumo.pendencias.sessoes_sem_evolucao.length === 0 ? (
-                  <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
-                    Nenhuma sessão concluída pendente no período.
-                  </p>
-                ) : (
-                  <div className="divide-y rounded-lg border">
-                    {resumo.pendencias.sessoes_sem_evolucao.map((item) => (
-                      <Link
-                        key={item.agendamento_id}
-                        href={`/pacientes/${item.paciente_id}`}
-                        className="flex items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-muted/40"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">
-                            {item.paciente_nome}
-                          </p>
-                          <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                            <Clock className="size-3" />
-                            {formatarDataHora(item.data_hora_inicio)}
-                          </p>
-                        </div>
-                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                </h2>
+                <p className="mt-0.5 text-xs text-[#71717A]">
+                  Atendimentos concluídos que ainda aguardam registro assinado.
+                </p>
+              </div>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
+              {resumo.pendencias.sessoes_sem_evolucao.length === 0 ? (
+                <p className="px-4 py-8 text-center text-sm text-[#71717A]">
+                  Nenhuma sessão pendente no período.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[#E5E5E0] bg-[#FAFAF8] text-xs text-[#71717A]">
+                        <th className="px-4 py-2 font-medium">Paciente</th>
+                        <th className="px-4 py-2 font-medium">Sessão</th>
+                        <th className="px-4 py-2 text-right font-medium">
+                          Ação
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5E5E0]">
+                      {resumo.pendencias.sessoes_sem_evolucao.map((item) => (
+                        <tr
+                          key={item.agendamento_id}
+                          className="transition-colors hover:bg-[#FAFAF8]"
+                        >
+                          <td className="px-4 py-2.5 font-medium text-[#18181B]">
+                            {item.paciente_nome}
+                          </td>
+                          <td className="px-4 py-2.5 whitespace-nowrap text-xs tabular-nums text-[#52525B]">
+                            {formatarDataHora(item.data_hora_inicio)}
+                          </td>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <Link
+                              href={`/pacientes/${item.paciente_id}`}
+                              className="text-xs font-medium text-[#1E3A34] underline-offset-4 hover:underline"
+                            >
+                              Abrir prontuário
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
+              <div className="border-b border-[#E5E5E0] px-4 py-3.5">
+                <h2 className="text-sm font-semibold text-[#18181B]">
                   Evoluções em aberto
-                </CardTitle>
-                <CardDescription>
-                  Registros em Rascunho ou Erro IA aguardando revisão e
-                  assinatura.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {resumo.pendencias.evolucoes_pendentes.length === 0 ? (
-                  <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
-                    Nenhuma evolução em aberto no período.
-                  </p>
-                ) : (
-                  <div className="divide-y rounded-lg border">
-                    {resumo.pendencias.evolucoes_pendentes.map((item) => (
-                      <Link
-                        key={item.evolucao_id}
-                        href={`/evolucoes/${item.evolucao_id}`}
-                        className="flex items-center justify-between gap-3 px-3.5 py-3 transition-colors hover:bg-muted/40"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-medium">
+                </h2>
+                <p className="mt-0.5 text-xs text-[#71717A]">
+                  Documentos em Rascunho ou Erro IA aguardando revisão.
+                </p>
+              </div>
+
+              {resumo.pendencias.evolucoes_pendentes.length === 0 ? (
+                <p className="px-4 py-8 text-center text-sm text-[#71717A]">
+                  Nenhuma evolução em aberto no período.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[#E5E5E0] bg-[#FAFAF8] text-xs text-[#71717A]">
+                        <th className="px-4 py-2 font-medium">Paciente</th>
+                        <th className="px-4 py-2 font-medium">Status</th>
+                        <th className="px-4 py-2 text-right font-medium">
+                          Ação
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5E5E0]">
+                      {resumo.pendencias.evolucoes_pendentes.map((item) => (
+                        <tr
+                          key={item.evolucao_id}
+                          className="transition-colors hover:bg-[#FAFAF8]"
+                        >
+                          <td className="px-4 py-2.5">
+                            <p className="font-medium text-[#18181B]">
                               {item.paciente_nome}
                             </p>
+                            <p className="text-[11px] tabular-nums text-[#71717A]">
+                              {item.formato_documento} ·{" "}
+                              {formatarDataHora(item.criado_em)}
+                            </p>
+                          </td>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
                             <span
                               className={
                                 item.status_documento === "Erro IA"
-                                  ? "inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive"
-                                  : "inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400"
+                                  ? "inline-flex items-center rounded-full bg-[#FEF3F2] px-2 py-0.5 text-xs font-medium text-[#B42318]"
+                                  : "inline-flex items-center rounded-full bg-[#FEF7EC] px-2 py-0.5 text-xs font-medium text-[#9A5B13]"
                               }
                             >
                               {item.status_documento}
                             </span>
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                              {item.formato_documento}
-                            </span>
-                          </div>
-                          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                            <FileEdit className="size-3" />
-                            Criada em {formatarDataHora(item.criado_em)}
-                          </p>
-                        </div>
-                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                          </td>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <Link
+                              href={`/evolucoes/${item.evolucao_id}`}
+                              className="text-xs font-medium text-[#1E3A34] underline-offset-4 hover:underline"
+                            >
+                              Revisar
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
           </div>
 
-          {/* Uso por formato + Resumo da agenda */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Uso por formato</CardTitle>
-                <CardDescription>
+          {/* Uso por formato e Resumo da agenda */}
+          <div className="grid gap-5 md:grid-cols-2">
+            <section className="rounded-lg border border-[#E5E5E0] bg-white p-5">
+              <div className="mb-4">
+                <h2 className="text-sm font-semibold text-[#18181B]">
+                  Uso por formato
+                </h2>
+                <p className="mt-0.5 text-xs text-[#71717A]">
                   Distribuição das evoluções geradas no período.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
+                </p>
+              </div>
+
+              <div className="space-y-3.5">
                 {FORMATOS_ORDEM.map((formato) => {
                   const qtd = resumo.uso_ia.por_formato[formato] ?? 0;
                   const pct =
@@ -374,61 +392,85 @@ export default function PainelPageClient() {
                       ? Math.round((qtd / resumo.uso_ia.total_evolucoes) * 100)
                       : 0;
                   return (
-                    <div key={formato} className="space-y-1">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="font-medium">{formato}</span>
-                        <span className="tabular-nums text-muted-foreground">
+                    <div key={formato} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-[#18181B]">
+                          {formato}
+                        </span>
+                        <span className="tabular-nums text-[#52525B]">
                           {qtd} ({pct}%)
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECECE7]">
                         <div
-                          className="h-full rounded-full bg-primary transition-all"
+                          className="h-full rounded-full bg-[#1E3A34] transition-all"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
                     </div>
                   );
                 })}
-              </CardContent>
-            </Card>
+              </div>
+            </section>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Resumo da agenda</CardTitle>
-                <CardDescription>
-                  Total de {resumo.agenda.total} agendamento(s) no período.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <dl className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="rounded-lg border p-3">
-                    <dt className="text-xs text-muted-foreground">Agendado</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
-                      {resumo.agenda.agendado}
-                    </dd>
-                  </div>
-                  <div className="rounded-lg border p-3">
-                    <dt className="text-xs text-muted-foreground">Concluído</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
-                      {resumo.agenda.concluido}
-                    </dd>
-                  </div>
-                  <div className="rounded-lg border p-3">
-                    <dt className="text-xs text-muted-foreground">Cancelado</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
-                      {resumo.agenda.cancelado}
-                    </dd>
-                  </div>
-                  <div className="rounded-lg border p-3">
-                    <dt className="text-xs text-muted-foreground">Falta</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
-                      {resumo.agenda.falta}
-                    </dd>
-                  </div>
-                </dl>
-              </CardContent>
-            </Card>
+            <section className="overflow-hidden rounded-lg border border-[#E5E5E0] bg-white">
+              <div className="flex items-baseline justify-between border-b border-[#E5E5E0] px-5 py-4">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#18181B]">
+                    Resumo da agenda
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#71717A]">
+                    Distribuição por status no período selecionado.
+                  </p>
+                </div>
+                <span className="text-xs font-medium tabular-nums text-[#52525B]">
+                  {resumo.agenda.total} total
+                </span>
+              </div>
+
+              <dl className="divide-y divide-[#E5E5E0] text-sm">
+                <div className="flex items-center justify-between px-5 py-3">
+                  <dt className="flex items-center gap-2 text-[#52525B]">
+                    <span className="inline-flex rounded-full bg-[#EEF4F7] px-2 py-0.5 text-xs font-medium text-[#24546B]">
+                      Agendado
+                    </span>
+                  </dt>
+                  <dd className="font-semibold tabular-nums text-[#18181B]">
+                    {resumo.agenda.agendado}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between px-5 py-3">
+                  <dt className="flex items-center gap-2 text-[#52525B]">
+                    <span className="inline-flex rounded-full bg-[#F0F2F0] px-2 py-0.5 text-xs font-medium text-[#1E3A34]">
+                      Concluído
+                    </span>
+                  </dt>
+                  <dd className="font-semibold tabular-nums text-[#18181B]">
+                    {resumo.agenda.concluido}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between px-5 py-3">
+                  <dt className="flex items-center gap-2 text-[#52525B]">
+                    <span className="inline-flex rounded-full bg-[#F2F2EE] px-2 py-0.5 text-xs font-medium text-[#71717A]">
+                      Cancelado
+                    </span>
+                  </dt>
+                  <dd className="font-semibold tabular-nums text-[#18181B]">
+                    {resumo.agenda.cancelado}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between px-5 py-3">
+                  <dt className="flex items-center gap-2 text-[#52525B]">
+                    <span className="inline-flex rounded-full bg-[#FEF7EC] px-2 py-0.5 text-xs font-medium text-[#9A5B13]">
+                      Falta
+                    </span>
+                  </dt>
+                  <dd className="font-semibold tabular-nums text-[#18181B]">
+                    {resumo.agenda.falta}
+                  </dd>
+                </div>
+              </dl>
+            </section>
           </div>
         </>
       ) : null}

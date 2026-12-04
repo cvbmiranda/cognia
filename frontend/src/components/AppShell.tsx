@@ -4,7 +4,6 @@ import { Suspense, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Brain,
   Calendar,
   LayoutDashboard,
   Loader2,
@@ -44,46 +43,41 @@ function AppShellInner({ children }: { children: ReactNode }) {
 
   return (
     <ProtectedRoute>
-      <div className="flex min-h-screen bg-muted/20">
+      <div className="flex min-h-screen bg-[#F7F7F5] text-[#18181B]">
         {/* Overlay mobile */}
         {mobileMenuOpen && (
           <div
-            className="fixed inset-0 z-30 bg-foreground/20 backdrop-blur-[1px] lg:hidden"
+            className="fixed inset-0 z-30 bg-[#18181B]/20 lg:hidden"
             onClick={() => setMobileMenuOpen(false)}
           />
         )}
 
-        {/* Sidebar */}
+        {/* Sidebar fixa (240px) */}
         <aside
           className={cn(
-            "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:static lg:translate-x-0",
+            "fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-[#E5E5E0] bg-white transition-transform duration-200 lg:static lg:translate-x-0",
             mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
           )}
         >
-          <div className="flex h-16 items-center justify-between border-b px-5">
+          <div className="flex h-16 items-center justify-between border-b border-[#E5E5E0] px-5">
             <Link
               href="/pacientes"
-              className="flex items-center gap-2.5"
+              className="block"
               onClick={() => setMobileMenuOpen(false)}
             >
-              <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Brain className="size-4" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold leading-none tracking-tight">
-                  CognIA
-                </p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Gestão Clínica
-                </p>
-              </div>
+              <p className="font-serif text-lg font-semibold leading-tight tracking-tight text-[#18181B]">
+                CognIA
+              </p>
+              <p className="text-[11px] font-medium tracking-wide text-[#71717A]">
+                Prontuário Clínico
+              </p>
             </Link>
 
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="lg:hidden"
+              className="text-[#52525B] lg:hidden"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Fechar menu"
             >
@@ -91,7 +85,10 @@ function AppShellInner({ children }: { children: ReactNode }) {
             </Button>
           </div>
 
-          <nav className="flex-1 space-y-1 p-3" aria-label="Navegação principal">
+          <nav
+            className="flex-1 space-y-1 px-3 py-4"
+            aria-label="Navegação principal"
+          >
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive =
@@ -103,48 +100,55 @@ function AppShellInner({ children }: { children: ReactNode }) {
                   href={item.href}
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    "relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors",
                     isActive
-                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                      ? "bg-[#F0F2F0] font-medium text-[#1E3A34] before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-[#1E3A34]"
+                      : "text-[#52525B] hover:bg-[#FAFAF8] hover:text-[#18181B]"
                   )}
                 >
-                  <Icon className="size-4 shrink-0" />
+                  <Icon
+                    className={cn(
+                      "size-4 shrink-0",
+                      isActive ? "text-[#1E3A34]" : "text-[#71717A]"
+                    )}
+                  />
                   <span>{item.label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          <div className="border-t p-3">
-            <Button
+          <div className="border-t border-[#E5E5E0] p-3">
+            <button
               type="button"
-              variant="ghost"
-              className="w-full justify-start gap-3 text-muted-foreground hover:text-destructive"
               onClick={logout}
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm text-[#52525B] transition-colors hover:bg-[#F7F7F5] hover:text-[#18181B]"
             >
-              <LogOut className="size-4" />
+              <LogOut className="size-4 shrink-0 text-[#71717A]" />
               <span>Sair</span>
-            </Button>
+            </button>
           </div>
         </aside>
 
         {/* Área principal */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 items-center gap-3 border-b bg-background px-4 lg:hidden">
+          <header className="flex h-14 items-center gap-3 border-b border-[#E5E5E0] bg-white px-4 lg:hidden">
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
+              className="text-[#52525B]"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Abrir menu"
             >
               <Menu className="size-5" />
             </Button>
-            <span className="text-sm font-semibold tracking-tight">CognIA</span>
+            <span className="font-serif text-base font-semibold tracking-tight text-[#18181B]">
+              CognIA
+            </span>
           </header>
 
-          <main className="flex-1 p-6 lg:p-8">{children}</main>
+          <main className="flex-1 px-6 py-7 lg:px-10 lg:py-8">{children}</main>
         </div>
       </div>
     </ProtectedRoute>
@@ -155,8 +159,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-muted/30">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <div className="flex min-h-screen items-center justify-center bg-[#F7F7F5]">
+          <div className="flex items-center gap-2 text-sm text-[#71717A]">
             <Loader2 className="size-4 animate-spin" />
             <span>Carregando...</span>
           </div>

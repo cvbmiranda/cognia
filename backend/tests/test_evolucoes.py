@@ -11,6 +11,7 @@ from app.models import (
     Usuario,
 )
 from app.services import evolucao_background
+from app.services.pdf_service import _formatar_data_hora
 
 
 def _criar_paciente_auxiliar(client, usuario_teste):
@@ -975,3 +976,16 @@ def test_exportar_evolucao_pdf_finalizada_com_retificacao_unicode_bloqueios_e_id
 
     # 3. Evolução de outro usuário -> 404 (IDOR)
     assert client.get(f"/evolucoes/{ev_alheia.id}/pdf").status_code == 404
+
+
+def test_pdf_formata_data_hora_utc_para_fuso_sao_paulo(monkeypatch):
+    monkeypatch.delenv("APP_TIMEZONE", raising=False)
+
+    dt_utc = datetime(2026, 12, 3, 21, 45, 0, tzinfo=UTC)
+    assert _formatar_data_hora(dt_utc) == "03/12/2026 18:45"
+
+    # Datetime naive deve ser assumido como UTC e convertido para America/Sao_Paulo
+    dt_naive = datetime(2026, 12, 3, 21, 45, 0)
+    assert _formatar_data_hora(dt_naive) == "03/12/2026 18:45"
+
+    assert _formatar_data_hora(None) == "-"

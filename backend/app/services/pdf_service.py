@@ -1,5 +1,7 @@
-from datetime import datetime
+import os
+from datetime import UTC, datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fpdf import FPDF
 
@@ -24,10 +26,12 @@ def _sanitizar_latin1(texto: str) -> str:
     return normalizado.encode("latin-1", "replace").decode("latin-1")
 
 
-def _formatar_data(dt: datetime | None) -> str:
+def _formatar_data_hora(dt: datetime | None) -> str:
     if dt is None:
         return "-"
-    return dt.strftime("%d/%m/%Y %H:%M")
+    fuso = ZoneInfo(os.getenv("APP_TIMEZONE", "America/Sao_Paulo"))
+    dt_utc = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
+    return dt_utc.astimezone(fuso).strftime("%d/%m/%Y %H:%M")
 
 
 class _EvolucaoPDF(FPDF):
@@ -102,8 +106,8 @@ def gerar_pdf_evolucao(
         ("Profissional", profissional_nome),
         ("Paciente", paciente_nome),
         ("Formato", formato_documento),
-        ("Data de criação", _formatar_data(criado_em)),
-        ("Data de finalização", _formatar_data(finalizado_em)),
+        ("Data de criação", _formatar_data_hora(criado_em)),
+        ("Data de finalização", _formatar_data_hora(finalizado_em)),
     ]
 
     pdf.set_font("Helvetica", "", 9.5)
@@ -165,7 +169,7 @@ def gerar_pdf_evolucao(
         pdf.ln(2)
 
         for indice, retif in enumerate(retificacoes, start=1):
-            emitido_em = _formatar_data(retif.get("emitido_em"))
+            emitido_em = _formatar_data_hora(retif.get("emitido_em"))
             motivo = (retif.get("motivo") or "").strip()
             texto_retif = (retif.get("texto_final") or "").strip()
 
